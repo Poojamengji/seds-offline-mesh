@@ -235,17 +235,17 @@ async function startServer() {
       // Brevo free tier. No verified domain required; verify your sender email
       // in Brevo. SMTP login + SMTP key come from Brevo SMTP & API settings.
       gmailUser =
-        process.env.BREVO_SMTP_USER?.trim() ??
-        process.env.BREVO_SMTP_LOGIN?.trim() ??
-        process.env.SMTP_LOGIN?.trim() ??
+        process.env.BREVO_SMTP_USER?.trim() ||
+        process.env.BREVO_SMTP_LOGIN?.trim() ||
+        process.env.SMTP_LOGIN?.trim() ||
         '';
       gmailAppPassword =
-        process.env.BREVO_SMTP_KEY?.trim() ??
-        process.env.BREVO_SMTP_PASSWORD?.trim() ??
-        process.env.BREVO_SMTP_API_KEY?.trim() ??
-        process.env.SMTP_KEY?.trim() ??
+        process.env.BREVO_SMTP_KEY?.trim() ||
+        process.env.BREVO_SMTP_PASSWORD?.trim() ||
+        process.env.BREVO_SMTP_API_KEY?.trim() ||
+        process.env.SMTP_KEY?.trim() ||
         '';
-      from = process.env.BREVO_FROM?.trim() ?? process.env.SMTP_FROM?.trim() ?? '';
+      from = process.env.BREVO_FROM?.trim() || process.env.SMTP_FROM?.trim() || '';
 
       if (!gmailUser || !gmailAppPassword || !from) {
         res.status(503).json({

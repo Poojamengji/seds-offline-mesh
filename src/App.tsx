@@ -74,6 +74,8 @@ function createAlertId(): string {
   return `ALERT-${Math.floor(1000 + Math.random() * 9000)}-${Date.now().toString(36).slice(-4)}`;
 }
 
+const VOICE_RECORDING_MAX_MS = 20_000;
+
 const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
   isArmed: false,
   gpsActive: false,
@@ -495,7 +497,7 @@ export default function App() {
   const handleStartManualRecord = () => {
     if (isRecordingNow) return;
     setIsRecordingNow(true);
-    const recorder = startAudioCapture(5000);
+    const recorder = startAudioCapture(VOICE_RECORDING_MAX_MS);
     manualRecorderRef.current = recorder;
     void recorder.promise.then((clip) => {
       setIsRecordingNow(false);
@@ -508,6 +510,7 @@ export default function App() {
 
   const handleStopManualRecord = () => {
     manualRecorderRef.current?.stop();
+    scenarioRecorderRef.current?.stop();
   };
 
   const handleAddProfile = async (input: AddPersonInput) => {
@@ -626,7 +629,8 @@ export default function App() {
       let capturedAudio: AudioClip | undefined =
         latestRef.current.draftAudioClip ?? undefined;
       if (scenarioRecorderRef.current) {
-        scenarioRecorderRef.current.stop();
+        // Record up to VOICE_RECORDING_MAX_MS. `startAudioCapture` stops
+        // itself at that limit; SOS/GPS/alert dispatch waits for audio attach.
         const recorded = await scenarioRecorderRef.current.promise;
         scenarioRecorderRef.current = null;
         setIsRecordingNow(false);
@@ -807,7 +811,7 @@ export default function App() {
 
       if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
         setIsRecordingNow(true);
-        scenarioRecorderRef.current = startAudioCapture(3500);
+        scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
       }
 
       setActiveScenarioId(payload.scenarioId);
@@ -1115,7 +1119,7 @@ export default function App() {
 
     if (autoRecordAudio && !draftAudioClip) {
       setIsRecordingNow(true);
-      scenarioRecorderRef.current = startAudioCapture(3200);
+      scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }
 
     setActiveScenarioId('live_sos');
@@ -1197,7 +1201,7 @@ export default function App() {
 
     if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
       setIsRecordingNow(true);
-      scenarioRecorderRef.current = startAudioCapture(3500);
+      scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }
 
     setCurrentStep(4);
@@ -1579,3 +1583,5 @@ export default function App() {
     </div>
   );
 }
+
+
