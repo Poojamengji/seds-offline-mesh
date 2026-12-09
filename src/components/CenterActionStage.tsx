@@ -38,7 +38,6 @@ interface CenterActionStageProps {
   bannerTone: 'safe' | 'checking' | 'silent' | 'offline' | 'delivered';
   liveSensors: LiveSensorFeed;
   liveLocation: LiveLocation | null;
-  onToggleLiveGuard: () => void;
   onTriggerRealSosNow: () => void;
   activeScenarioId: ScenarioId | 'custom_check' | 'live_sos' | null;
   onSelectScenario: (scenario: RealLifeScenario) => void;
@@ -99,7 +98,6 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   bannerTone,
   liveSensors,
   liveLocation,
-  onToggleLiveGuard,
   onTriggerRealSosNow,
   activeScenarioId,
   onSelectScenario,
@@ -164,23 +162,20 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
             </p>
           </div>
 
-          {/* Primary Real-Time Actions */}
+          {/* Automatic real-time protection + real SOS */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={onToggleLiveGuard}
-              aria-pressed={liveSensors.isArmed}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
-                liveSensors.isArmed
-                  ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700 shadow-[0_6px_20px_-4px_rgba(16,185,129,0.5)]'
-                  : 'bg-gradient-to-r from-[#0F766E] via-[#14B8A6] to-[#5EEAD4] border-teal-300/60 text-white hover:brightness-105 shadow-[0_10px_24px_-10px_rgba(15,118,110,0.55)]'
-              }`}
+            <div
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-emerald-500/40 bg-emerald-600/15 text-emerald-100"
             >
               <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {liveSensors.isArmed ? 'Live Guard Active' : 'Start Real-Time Guard'}
+                {liveSensors.isArmed
+                  ? 'Automatic Real-Time Guard Active'
+                  : 'Automatic Real-Time Guard Starting'}
               </span>
-            </button>
+            </div>
 
             <button
               type="button"

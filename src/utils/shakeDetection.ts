@@ -153,14 +153,14 @@ export async function requestMotionPermission(): Promise<MotionPermissionResult>
       granted: false,
       status: 'denied',
       reason:
-        'Motion sensor permission was denied. Allow Motion & Orientation access in browser settings, then tap Start Real-Time Guard again.',
+        'Motion sensor permission was denied. Allow Motion & Orientation access in browser settings, then tap anywhere again.',
     };
   } catch {
     return {
       granted: false,
       status: 'denied',
       reason:
-        'Motion permission could not be requested. Tap Start Real-Time Guard directly to retry.',
+        'Motion permission could not be requested. Tap anywhere directly to retry.',
     };
   }
 }

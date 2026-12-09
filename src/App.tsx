@@ -310,21 +310,35 @@ export default function App() {
     return unsubscribeAlerts;
   }, [currentUser?.uid, currentUser?.emailVerified]);
 
-  // Auto-start continuous background Live Guard watching when dashboard is active.
-  // Browsers that require a motion-permission gesture (iOS Safari) wait for the
-  // user to tap Start Real-Time Guard once.
+  // Automatic real-time protection. Browsers that require a permission gesture
+  // (iOS Safari) start on the first normal tap/key press anywhere in the app.
   useEffect(() => {
-    if (!liveSensors.isArmed) {
-      if (requiresMotionPermission()) {
-        setStatusMessage(
-          'Tap "Start Real-Time Guard" once to allow motion sensors and enable shake detection.',
-        );
-      } else {
-        void startLiveGuard({ userGesture: false });
-      }
+    if (liveSensors.isArmed) return;
+
+    if (!requiresMotionPermission()) {
+      void startLiveGuard({ userGesture: false });
+      return;
     }
+
+    setStatusMessage(
+      'Tap anywhere once to allow motion sensors and enable automatic shake protection.',
+    );
+
+    const startOnUserGesture = () => {
+      void startLiveGuard({ userGesture: true });
+    };
+
+    window.addEventListener('click', startOnUserGesture);
+    window.addEventListener('keydown', startOnUserGesture);
+    window.addEventListener('touchend', startOnUserGesture, { passive: true });
+
+    return () => {
+      window.removeEventListener('click', startOnUserGesture);
+      window.removeEventListener('keydown', startOnUserGesture);
+      window.removeEventListener('touchend', startOnUserGesture);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [liveSensors.isArmed]);
 
   // Real-time WebSocket mesh sync
   useEffect(() => {
@@ -960,7 +974,7 @@ export default function App() {
 
     if (!userGesture && requiresMotionPermission()) {
       setStatusMessage(
-        'Tap "Start Real-Time Guard" once to allow motion sensors and enable shake detection.',
+        'Tap anywhere once to allow motion sensors and enable automatic shake protection.',
       );
       return;
     }
@@ -1074,14 +1088,6 @@ export default function App() {
     }
   };
 
-  const handleToggleLiveGuard = () => {
-    if (liveSensors.isArmed) {
-      stopLiveGuardSensors();
-      setStatusMessage('Real-time Live Guard paused.');
-      return;
-    }
-    void startLiveGuard({ userGesture: true });
-  };
 
   const handleTriggerRealSosNow = () => {
     clearScheduledTimers();
@@ -1506,7 +1512,6 @@ export default function App() {
               bannerTone={bannerTone}
               liveSensors={liveSensors}
               liveLocation={liveLocation}
-              onToggleLiveGuard={handleToggleLiveGuard}
               onTriggerRealSosNow={handleTriggerRealSosNow}
               activeScenarioId={activeScenarioId}
               onSelectScenario={handleSelectScenario}
