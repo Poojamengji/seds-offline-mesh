@@ -206,15 +206,42 @@ async function startServer() {
       return;
     }
 
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.RESEND_FROM?.trim();
-    if (!apiKey || !from) {
-      res.status(503).json({
-        error:
-          'Automatic email is not configured. Set RESEND_API_KEY and RESEND_FROM in server environment.',
-        emailNotConfigured: true,
-      });
-      return;
+    const emailProvider =
+      process.env.EMAIL_PROVIDER?.trim().toLowerCase() === 'smtp'
+        ? 'gmail'
+        : process.env.EMAIL_PROVIDER?.trim().toLowerCase() || 'resend';
+
+    let apiKey = '';
+    let from = '';
+    let gmailUser = '';
+    let gmailAppPassword = '';
+
+    if (emailProvider === 'gmail') {
+      gmailUser = process.env.GMAIL_USER?.trim() ?? '';
+      gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.trim() ?? '';
+      from =
+        process.env.GMAIL_FROM?.trim() ||
+        (gmailUser ? `SEDS <${gmailUser}>` : '');
+
+      if (!gmailUser || !gmailAppPassword || !from) {
+        res.status(503).json({
+          error:
+            'Gmail email is not configured. Set EMAIL_PROVIDER=gmail, GMAIL_USER, GMAIL_APP_PASSWORD, and GMAIL_FROM (optional). Gmail requires 2-Step Verification + App Password.',
+          emailNotConfigured: true,
+        });
+        return;
+      }
+    } else {
+      apiKey = process.env.RESEND_API_KEY?.trim() ?? '';
+      from = process.env.RESEND_FROM?.trim() ?? '';
+      if (!apiKey || !from) {
+        res.status(503).json({
+          error:
+            'Automatic email is not configured. Set EMAIL_PROVIDER=gmail for free Gmail, or RESEND_API_KEY + RESEND_FROM.',
+          emailNotConfigured: true,
+        });
+        return;
+      }
     }
 
     const liveLocation = alert.liveLocation ?? {};
@@ -265,6 +292,42 @@ async function startServer() {
     `;
 
     try {
+      if (emailProvider === 'gmail') {
+        const nodemailer = await import('nodemailer');
+        const transporter = nodemailer.default.createTransport({
+          service: 'gmail',
+          auth: { user: gmailUser, pass: gmailAppPassword },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 20000,
+        });
+
+        await transporter.sendMail({
+          from,
+          to: recipients.join(', '),
+          subject,
+          text,
+          html,
+          attachments: voice
+            ? [
+                {
+                  filename: voice.filename,
+                  content: Buffer.from(voice.content, 'base64'),
+                  contentType: voice.content_type,
+                },
+              ]
+            : [],
+        });
+
+        res.json({
+          ok: true,
+          recipients: recipients.length,
+          voiceAttached: Boolean(voice),
+          provider: 'gmail',
+        });
+        return;
+      }
+
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {

@@ -38,7 +38,7 @@ export async function sendSosEmailAlert(
         status: 'not_configured',
         message:
           payload?.error ??
-          'Automatic email is not configured. Set RESEND_API_KEY + RESEND_FROM.',
+          'Automatic email is not configured. Set Gmail SMTP or Resend server credentials.',
       };
     }
 
