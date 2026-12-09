@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Eye,
-  EyeOff,
   MapPin,
   Mic,
   Plus,
@@ -94,6 +92,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
   const [firstContactPhone, setFirstContactPhone] = useState('');
   const [personSilentDefault, setPersonSilentDefault] = useState(true);
 
+  const [showAddContact, setShowAddContact] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [relation, setRelation] = useState('');
@@ -131,37 +130,38 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     setName('');
     setPhone('');
     setRelation('');
+    setShowAddContact(false);
   };
 
   return (
     <aside
       id="setup"
       aria-label="Safety controls and emergency contacts"
-      className="bg-[#0F172A] text-slate-100 rounded-xl border border-slate-800 divide-y divide-slate-800 flex flex-col shadow-sm"
+      className="bg-[#111D30]/95 backdrop-blur-md text-slate-100 rounded-2xl border border-slate-800/90 divide-y divide-slate-800/80 flex flex-col shadow-xl"
     >
-      {/* 1. Protected People (Starter + Unlimited Custom People) */}
-      <div className="p-4 space-y-3">
+      {/* 1. Protected People */}
+      <div className="p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold tracking-wide text-slate-400">
+          <span className="text-xs font-semibold text-slate-300">
             Protected People ({profiles.length})
           </span>
           <button
             type="button"
             onClick={() => setShowAddPerson((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-300 bg-slate-900 border border-slate-700 rounded hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-sky-300 bg-slate-900/80 border border-slate-700 rounded-md hover:border-sky-400/60 hover:text-white transition-colors cursor-pointer"
           >
-            <UserPlus className="w-3 h-3" aria-hidden="true" />
-            {showAddPerson ? 'Close' : 'Add Person'}
+            <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+            {showAddPerson ? 'Close' : 'Add'}
           </button>
         </div>
 
         {showAddPerson && (
           <form
             onSubmit={handlePersonSubmit}
-            className="p-3 rounded-lg bg-slate-900 border border-slate-700 space-y-2"
+            className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5"
           >
-            <div className="text-[11px] font-semibold text-slate-200">
-              Add New Protected Person
+            <div className="text-xs font-semibold text-white">
+              Add Protected Person
             </div>
             <input
               type="text"
@@ -170,7 +170,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
               placeholder="Name (e.g. Pooja or Dad)"
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
             />
             <input
               type="text"
@@ -178,9 +178,9 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personSituation}
               onChange={(e) => setPersonSituation(e.target.value)}
               placeholder="Situation (e.g. Night Commute)"
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
             />
-            <div className="grid grid-cols-12 gap-1.5">
+            <div className="grid grid-cols-12 gap-2">
               <input
                 type="text"
                 required
@@ -188,7 +188,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={firstContactName}
                 onChange={(e) => setFirstContactName(e.target.value)}
                 placeholder="Contact name"
-                className="col-span-6 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="col-span-6 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
               />
               <input
                 type="tel"
@@ -197,7 +197,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={firstContactPhone}
                 onChange={(e) => setFirstContactPhone(e.target.value)}
                 placeholder="Phone"
-                className="col-span-6 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="col-span-6 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
               />
             </div>
             <input
@@ -206,22 +206,22 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personNote}
               onChange={(e) => setPersonNote(e.target.value)}
               placeholder="Helpful note (optional)"
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
             />
-            <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={personSilentDefault}
                 onChange={(e) => setPersonSilentDefault(e.target.checked)}
-                className="accent-blue-500 rounded"
+                className="accent-sky-400 rounded"
               />
               <span>Keep alerts silent by default</span>
             </label>
             <button
               type="submit"
-              className="w-full py-1.5 text-xs font-semibold text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors cursor-pointer"
+              className="w-full py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 transition-opacity cursor-pointer"
             >
-              Save Protected Person
+              Save Person
             </button>
           </form>
         )}
@@ -244,10 +244,10 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                   }
                 }}
                 aria-pressed={isSelected}
-                className={`w-full text-left p-2 rounded-lg border transition-colors flex items-center gap-2.5 cursor-pointer ${
+                className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-center gap-3 cursor-pointer ${
                   isSelected
-                    ? 'bg-blue-600/20 border-blue-500 text-white'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                    ? 'bg-sky-500/15 border-sky-400/60 text-white'
+                    : 'bg-slate-900/50 border-slate-800/80 text-slate-300 hover:bg-slate-800/60 hover:text-white'
                 }`}
               >
                 {profile.avatarUrl ? (
@@ -258,7 +258,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                     className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-lg shrink-0 bg-blue-600/25 border border-blue-500/40 text-blue-200 flex items-center justify-center text-xs font-bold">
+                  <div className="w-9 h-9 rounded-lg shrink-0 bg-sky-500/20 border border-sky-400/40 text-sky-200 flex items-center justify-center text-xs font-bold">
                     {initials}
                   </div>
                 )}
@@ -267,8 +267,8 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                   <div className="text-xs font-semibold truncate">
                     {profile.displayName}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">
-                    {contactCount} emergency contact(s)
+                  <div className="text-[11px] text-slate-400 truncate tabular-nums">
+                    {contactCount} contact(s)
                   </div>
                 </div>
 
@@ -291,29 +291,26 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
         </div>
       </div>
 
-      {/* 2. Connection & Silent Mode Switches */}
-      <div className="p-4 space-y-3">
-        <div className="text-xs font-semibold tracking-wide text-slate-400">
-          Safety Mode Switches
-        </div>
-
-        <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-200">
-            <span>Internet</span>
-            <span className={isConnected ? 'text-emerald-400' : 'text-amber-400'}>
-              {isConnected ? 'Connected' : 'Offline'}
+      {/* 2. Network & Silent Mode */}
+      <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-300">Network Mode</span>
+            <span className={isConnected ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
+              {isConnected ? 'Online Sync' : 'Offline Mesh'}
             </span>
           </div>
+
           <div
             role="group"
             aria-label="Internet connection"
-            className="grid grid-cols-2 gap-1 p-1 bg-slate-950 rounded-md border border-slate-800"
+            className="grid grid-cols-2 gap-1 p-1 bg-slate-950/75 rounded-lg border border-slate-800"
           >
             <button
               type="button"
               onClick={() => onToggleInternet(true)}
               aria-pressed={isConnected}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 isConnected
                   ? 'bg-emerald-600 text-white'
                   : 'text-slate-400 hover:text-white'
@@ -326,7 +323,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               type="button"
               onClick={() => onToggleInternet(false)}
               aria-pressed={!isConnected}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 !isConnected
                   ? 'bg-amber-600 text-white'
                   : 'text-slate-400 hover:text-white'
@@ -338,102 +335,105 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={silentMode}
-          onClick={onToggleSilentMode}
-          className={`w-full p-3 rounded-lg border text-left transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
-            silentMode
-              ? 'bg-blue-600 border-blue-500 text-white hover:bg-blue-700'
-              : 'bg-slate-900/70 border-slate-800 text-slate-200 hover:bg-slate-800'
-          }`}
-        >
+        <div className="flex items-center justify-between gap-3 pt-1">
           <div className="min-w-0">
-            <div className="text-xs font-semibold flex items-center gap-1.5">
-              {silentMode ? (
-                <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>Silent Mode (No Sound or Flash)</span>
+            <div className="text-xs font-semibold text-white">Silent Mode</div>
+            <div className="text-[11px] text-slate-400 truncate">
+              Discreet alerts with no sound or flash
             </div>
-            <p
-              className={`text-[11px] mt-1 leading-snug ${
-                silentMode ? 'text-blue-100' : 'text-slate-400'
-              }`}
-            >
-              Keeps alerts quiet and discreet so you don&apos;t draw attention
-            </p>
-          </div>
-          <span className="text-xs font-bold shrink-0">
-            {silentMode ? 'ON' : 'OFF'}
-          </span>
-        </button>
-      </div>
-
-      {/* 3. Emergency Contacts for Selected Person */}
-      <div className="p-4 space-y-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-400">
-            Emergency Contacts ({activeProfile.shortName})
-          </span>
-          <span className="font-mono text-slate-400 tabular-nums">
-            {contacts.length}
-          </span>
-        </div>
-
-        <form onSubmit={handleContactSubmit} className="space-y-2">
-          <input
-            type="text"
-            required
-            aria-label="Contact name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Contact name (e.g. Sarah)"
-            className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-md text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <div className="grid grid-cols-12 gap-2">
-            <input
-              type="tel"
-              required
-              aria-label="Contact phone number"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Phone number"
-              className="col-span-7 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-md text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              type="text"
-              aria-label="Relationship"
-              value={relation}
-              onChange={(e) => setRelation(e.target.value)}
-              placeholder="Relation"
-              className="col-span-5 px-2.5 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-md text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
           </div>
           <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors cursor-pointer"
+            type="button"
+            role="switch"
+            aria-checked={silentMode}
+            aria-label="Toggle Silent Mode"
+            onClick={onToggleSilentMode}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+              silentMode
+                ? 'bg-sky-500 border-sky-400'
+                : 'bg-slate-700 border-slate-600'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                silentMode ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Emergency Contacts */}
+      <div className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-slate-300 truncate">
+            Contacts for {activeProfile.shortName} ({contacts.length})
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAddContact((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-sky-300 bg-slate-900/80 border border-slate-700 rounded-md hover:border-sky-400/60 hover:text-white transition-colors cursor-pointer shrink-0"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            Add Emergency Contact
+            {showAddContact ? 'Close' : 'Add'}
           </button>
-        </form>
+        </div>
 
-        <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg bg-slate-900/50 max-h-[140px] overflow-y-auto">
+        {showAddContact && (
+          <form
+            onSubmit={handleContactSubmit}
+            className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2"
+          >
+            <input
+              type="text"
+              required
+              aria-label="Contact name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contact name (e.g. Sarah)"
+              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+            />
+            <div className="grid grid-cols-12 gap-2">
+              <input
+                type="tel"
+                required
+                aria-label="Contact phone number"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Phone number"
+                className="col-span-7 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              />
+              <input
+                type="text"
+                aria-label="Relationship"
+                value={relation}
+                onChange={(e) => setRelation(e.target.value)}
+                placeholder="Relation"
+                className="col-span-5 px-2.5 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              Save Contact
+            </button>
+          </form>
+        )}
+
+        <div className="divide-y divide-slate-800/80 max-h-[170px] overflow-y-auto">
           {contacts.length === 0 ? (
-            <div className="px-3 py-2 text-[11px] text-slate-400">
-              Add a phone contact above so alerts know who to reach.
+            <div className="py-2 text-xs text-slate-400">
+              No contacts yet — click Add above so alerts know who to reach.
             </div>
           ) : (
             contacts.map((contact) => (
               <div
                 key={contact.id}
-                className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-100 truncate">
+                  <div className="font-medium text-white truncate">
                     {contact.name}{' '}
                     <span className="text-slate-400">· {contact.relation}</span>
                   </div>
@@ -441,14 +441,14 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                     {contact.phone}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => onShareGpsToContact(contact)}
                     title={`Share live GPS with ${contact.name}`}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-emerald-300 bg-emerald-950/60 border border-emerald-700/60 rounded hover:bg-emerald-900/80 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 rounded-md hover:bg-emerald-500/25 transition-colors cursor-pointer"
                   >
-                    <Send className="w-2.5 h-2.5" aria-hidden="true" />
+                    <Send className="w-3 h-3" aria-hidden="true" />
                     GPS
                   </button>
                   {contacts.length > 1 && (
@@ -469,9 +469,18 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
       </div>
 
       {/* 4. Live GPS & Voice Audio */}
-      <div className="p-4 space-y-2.5">
-        <div className="text-xs font-semibold tracking-wide text-slate-400">
-          Live Location &amp; Voice Audio
+      <div className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold text-slate-300">Location &amp; Audio</span>
+          <button
+            type="button"
+            onClick={() => onToggleAutoRecordAudio(!autoRecordAudio)}
+            className={`text-[11px] font-medium cursor-pointer ${
+              autoRecordAudio ? 'text-sky-400' : 'text-slate-500'
+            }`}
+          >
+            Auto Mic: {autoRecordAudio ? 'ON' : 'OFF'}
+          </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -479,9 +488,9 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
             type="button"
             onClick={onRefreshGps}
             disabled={isFetchingGps}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-100 bg-slate-900 border border-slate-700 rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900/80 border border-slate-700 rounded-lg hover:border-sky-400/60 disabled:opacity-50 transition-colors cursor-pointer"
           >
-            <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" aria-hidden="true" />
+            <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
             {isFetchingGps ? 'Locating...' : 'Share GPS'}
           </button>
 
@@ -489,7 +498,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
             <button
               type="button"
               onClick={onStopManualRecord}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors cursor-pointer"
             >
               <Square className="w-3 h-3 shrink-0" aria-hidden="true" />
               Stop Mic
@@ -498,7 +507,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
             <button
               type="button"
               onClick={onStartManualRecord}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-100 bg-slate-900 border border-slate-700 rounded-md hover:bg-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900/80 border border-slate-700 rounded-lg hover:border-red-400/60 transition-colors cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 text-red-400 shrink-0" aria-hidden="true" />
               {draftAudioClip ? 'Re-record' : 'Record Mic'}
@@ -506,44 +515,26 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-400 gap-2">
-          <div className="min-w-0 truncate">
-            {liveLocation ? (
-              <a
-                href={buildGoogleMapsLink(liveLocation)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`font-mono tabular-nums hover:underline ${
-                  liveLocation.source === 'live_gps'
-                    ? 'text-emerald-400'
-                    : 'text-amber-300'
-                }`}
-              >
-                {liveLocation.lat.toFixed(4)}, {liveLocation.lng.toFixed(4)}
-              </a>
-            ) : (
-              <span>GPS ready on alert</span>
+        {liveLocation && (
+          <div className="text-[11px] space-y-0.5">
+            <a
+              href={buildGoogleMapsLink(liveLocation)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`font-mono tabular-nums hover:underline block truncate ${
+                liveLocation.source === 'live_gps'
+                  ? 'text-emerald-400'
+                  : 'text-amber-300'
+              }`}
+            >
+              {liveLocation.lat.toFixed(4)}, {liveLocation.lng.toFixed(4)}
+            </a>
+            {liveLocation.statusNote && (
+              <p className="text-[10px] text-slate-400 leading-snug">
+                {liveLocation.statusNote}
+              </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => onToggleAutoRecordAudio(!autoRecordAudio)}
-            className={`font-semibold shrink-0 cursor-pointer ${
-              autoRecordAudio ? 'text-blue-400' : 'text-slate-500'
-            }`}
-          >
-            Auto Mic: {autoRecordAudio ? 'ON' : 'OFF'}
-          </button>
-        </div>
-
-        {liveLocation?.statusNote && (
-          <p
-            className={`text-[10px] leading-snug ${
-              liveLocation.source === 'live_gps' ? 'text-emerald-400' : 'text-amber-300'
-            }`}
-          >
-            {liveLocation.statusNote}
-          </p>
         )}
 
         {draftAudioClip && !isRecordingNow && (

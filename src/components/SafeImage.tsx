@@ -21,11 +21,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 text-slate-500 ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-[#13223A] text-slate-300 ${className}`}
       >
-        <ShieldCheck className="w-7 h-7 text-blue-600/70" aria-hidden="true" />
+        <ShieldCheck className="w-7 h-7 text-sky-400/70" aria-hidden="true" />
         {fallbackLabel && (
-          <span className="mt-1.5 text-xs font-medium text-slate-600 px-2 text-center">
+          <span className="mt-1.5 text-xs font-medium text-slate-300 px-2 text-center">
             {fallbackLabel}
           </span>
         )}

@@ -60,37 +60,37 @@ const SCENARIO_META: Record<
   { icon: React.ReactNode; iconBg: string; hint: string }
 > = {
   dropped_phone: {
-    icon: <Smartphone className="w-4 h-4 text-emerald-700" aria-hidden="true" />,
-    iconBg: 'bg-emerald-50 border border-emerald-200',
+    icon: <Smartphone className="w-4 h-4 text-emerald-400" aria-hidden="true" />,
+    iconBg: 'bg-emerald-500/15 border border-emerald-500/30',
     hint: 'False alarm skipped',
   },
   grandpa_slip: {
-    icon: <Home className="w-4 h-4 text-amber-700" aria-hidden="true" />,
-    iconBg: 'bg-amber-50 border border-amber-200',
+    icon: <Home className="w-4 h-4 text-amber-400" aria-hidden="true" />,
+    iconBg: 'bg-amber-500/15 border border-amber-500/30',
     hint: 'Home fall alert',
   },
   feeling_unsafe: {
-    icon: <EyeOff className="w-4 h-4 text-blue-700" aria-hidden="true" />,
-    iconBg: 'bg-blue-50 border border-blue-200',
+    icon: <EyeOff className="w-4 h-4 text-sky-400" aria-hidden="true" />,
+    iconBg: 'bg-sky-500/15 border border-sky-500/30',
     hint: 'Silent discreet alert',
   },
   workplace_hazard: {
-    icon: <HardHat className="w-4 h-4 text-amber-700" aria-hidden="true" />,
-    iconBg: 'bg-amber-50 border border-amber-200',
+    icon: <HardHat className="w-4 h-4 text-amber-400" aria-hidden="true" />,
+    iconBg: 'bg-amber-500/15 border border-amber-500/30',
     hint: 'Warehouse bay fall',
   },
   health_trouble: {
-    icon: <HeartPulse className="w-4 h-4 text-red-600" aria-hidden="true" />,
-    iconBg: 'bg-red-50 border border-red-200',
+    icon: <HeartPulse className="w-4 h-4 text-red-400" aria-hidden="true" />,
+    iconBg: 'bg-red-500/15 border border-red-500/30',
     hint: 'Sudden pulse spike',
   },
 };
 
 const HUMAN_STEPS: Array<{ step: SafetyStep; title: string }> = [
-  { step: 1, title: '1. Zero-Touch Sensors' },
-  { step: 2, title: '2. False-Alarm Check' },
-  { step: 3, title: '3. Silent Verification' },
-  { step: 4, title: '4. Alert & P2P Relay' },
+  { step: 1, title: '1. Sensors' },
+  { step: 2, title: '2. AI Filter' },
+  { step: 3, title: '3. Silent Check' },
+  { step: 4, title: '4. Mesh Relay' },
 ];
 
 export const CenterActionStage: React.FC<CenterActionStageProps> = ({
@@ -119,62 +119,62 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
-    <div id="scenarios" className="space-y-4 flex flex-col">
-      {/* Top Visual Banner + Real-Time Guard & Live SOS */}
+    <div id="scenarios" className="space-y-5 flex flex-col">
+      {/* Top Command Hero + Real-Time Guard & Live SOS */}
       <section
         aria-live="polite"
-        className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[210px] flex flex-col justify-between shadow-xs"
+        className="relative rounded-2xl overflow-hidden border border-slate-800/90 bg-[#111D30] min-h-[210px] flex flex-col justify-between shadow-xl"
       >
         <SafeImage
           src={HERO_IMAGE_URL}
           alt="Calm sunlit living room table with smartwatch and phone"
           fallbackLabel="SEDS Safety Shield"
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute inset-0 w-full h-full object-cover opacity-35"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-r from-slate-950/92 via-slate-950/80 to-slate-900/55"
+          className="absolute inset-0 bg-gradient-to-r from-[#0A1322]/95 via-[#0E1A2E]/90 to-[#11223D]/80"
           aria-hidden="true"
         />
 
-        <div className="relative z-10 p-5 flex flex-col justify-between gap-4 flex-1 text-white">
+        <div className="relative z-10 p-5 sm:p-6 flex flex-col justify-between gap-4 flex-1 text-white">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2 text-xs font-semibold">
               {bannerTone === 'safe' ? (
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               ) : bannerTone === 'silent' ? (
-                <EyeOff className="w-4 h-4 text-blue-300 shrink-0" aria-hidden="true" />
+                <EyeOff className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
               ) : bannerTone === 'delivered' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               ) : (
-                <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
               )}
               <span>{bannerTitle}</span>
             </div>
 
             <span className="text-xs text-slate-300">
-              Watching: <strong className="text-white">{activeProfile.shortName}</strong>
+              Watching <strong className="text-white">{activeProfile.shortName}</strong>
             </span>
           </div>
 
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
-              Protecting Everyone From Danger
+              Silent Protection Console
             </h1>
-            <p className="text-xs sm:text-sm text-slate-200 mt-1 leading-relaxed max-w-lg">
-              Real-time GPS, live microphone audio, and zero-touch alerts synced across devices—even offline.
+            <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed max-w-lg">
+              Live browser GPS, ambient voice capture, and automatic false-alarm filtering synced across devices—even offline.
             </p>
           </div>
 
           {/* Primary Real-Time Actions */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={onToggleLiveGuard}
               aria-pressed={liveSensors.isArmed}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
                 liveSensors.isArmed
-                  ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700'
-                  : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
+                  ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700 shadow-[0_6px_20px_-4px_rgba(16,185,129,0.5)]'
+                  : 'bg-gradient-to-r from-[#2563EB] to-[#06B6D4] border-sky-400/30 text-white hover:opacity-95 shadow-[0_8px_22px_-6px_rgba(6,182,212,0.45)]'
               }`}
             >
               <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -186,7 +186,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
             <button
               type="button"
               onClick={onTriggerRealSosNow}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 border border-red-500 rounded-lg hover:bg-red-700 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-red-600/90 border border-red-500/70 rounded-lg hover:bg-red-600 transition-colors cursor-pointer"
             >
               <AlertOctagon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
@@ -201,13 +201,13 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       {liveSensors.isArmed && (
         <section
           aria-label="Live sensor streams"
-          className="bg-white border border-emerald-200 rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 shadow-xs"
+          className="bg-[#111D30]/95 border border-emerald-500/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 shadow-lg"
         >
-          <div className="flex items-center gap-2 text-xs">
-            <MapPin className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-xs">
+            <MapPin className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="font-semibold text-slate-900">Live GPS Watch</div>
-              <div className="font-mono text-[11px] text-slate-600 tabular-nums truncate">
+              <div className="font-semibold text-white">Live GPS Watch</div>
+              <div className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
                 {liveLocation && liveLocation.source === 'live_gps'
                   ? `${liveLocation.lat.toFixed(4)}, ${liveLocation.lng.toFixed(4)}`
                   : 'Tracking spot...'}
@@ -215,29 +215,29 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <Mic className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-xs">
+            <Mic className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between font-semibold text-slate-900">
+              <div className="flex items-center justify-between font-semibold text-white">
                 <span>Live Mic</span>
-                <span className="font-mono text-[11px] text-slate-600 tabular-nums">
+                <span className="font-mono text-[11px] text-slate-300 tabular-nums">
                   {liveSensors.micActive ? `${liveSensors.ambientSoundPct}%` : 'Blocked'}
                 </span>
               </div>
-              <div className="w-full h-1.5 bg-slate-200 rounded-sm overflow-hidden mt-1">
+              <div className="w-full h-1.5 bg-slate-800 rounded-sm overflow-hidden mt-1.5">
                 <div
-                  className="h-full bg-blue-600 transition-all duration-100"
+                  className="h-full bg-sky-400 transition-all duration-100"
                   style={{ width: `${liveSensors.ambientSoundPct}%` }}
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <Activity className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-xs">
+            <Activity className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="font-semibold text-slate-900">Motion Sensor</div>
-              <div className="font-mono text-[11px] text-slate-600 tabular-nums truncate">
+              <div className="font-semibold text-white">Motion Sensor</div>
+              <div className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
                 {liveSensors.motionSupported && liveSensors.liveImpactG !== null
                   ? `${liveSensors.liveImpactG.toFixed(2)}G live`
                   : 'Ready (SOS / Scenarios)'}
@@ -248,22 +248,22 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       )}
 
       {/* Main Situation Launcher & 4-Step Verification */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs flex-1 flex flex-col justify-between">
+      <section className="bg-[#111D30]/95 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl flex-1 flex flex-col justify-between">
         <div>
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="px-5 py-4 border-b border-slate-800/80 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 tracking-tight">
+              <h2 className="text-base font-semibold text-white tracking-tight">
                 Try a Real-Life Situation
               </h2>
-              <p className="text-xs text-slate-500">
-                Or test how SEDS protects {activeProfile.shortName} automatically
+              <p className="text-xs text-slate-400 mt-0.5">
+                Test how SEDS protects {activeProfile.shortName} automatically
               </p>
             </div>
             <button
               type="button"
               onClick={() => setAdvancedOpen((prev) => !prev)}
               aria-expanded={advancedOpen}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:border-slate-500 cursor-pointer"
             >
               <span>Sensors</span>
               {advancedOpen ? (
@@ -275,7 +275,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           </div>
 
           {/* 5 Situation Tiles */}
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
             {REAL_LIFE_SCENARIOS.map((scenario, idx) => {
               const isSelected = activeScenarioId === scenario.id;
               const meta = SCENARIO_META[scenario.id];
@@ -285,24 +285,24 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   key={scenario.id}
                   type="button"
                   onClick={() => onSelectScenario(scenario)}
-                  className={`group text-left p-3.5 rounded-lg border transition-all duration-150 flex items-center gap-3 cursor-pointer ${
+                  className={`group text-left p-3.5 rounded-xl border transition-all duration-150 flex items-center gap-3 cursor-pointer ${
                     isFullRow ? 'sm:col-span-2' : ''
                   } ${
                     isSelected
-                      ? 'bg-blue-50/75 border-blue-600 ring-1 ring-blue-600'
-                      : 'bg-slate-50/60 border-slate-200 hover:bg-white hover:border-slate-300'
+                      ? 'bg-sky-500/15 border-sky-400/70 ring-1 ring-sky-400/40'
+                      : 'bg-slate-900/50 border-slate-800 hover:bg-slate-800/60 hover:border-slate-700'
                   }`}
                 >
                   <span
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${meta.iconBg}`}
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${meta.iconBg}`}
                   >
                     {meta.icon}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 transition-colors truncate">
+                    <div className="text-sm font-semibold text-white group-hover:text-sky-300 transition-colors truncate">
                       {scenario.title}
                     </div>
-                    <div className="text-xs text-slate-500 truncate">{meta.hint}</div>
+                    <div className="text-xs text-slate-400 truncate">{meta.hint}</div>
                   </div>
                 </button>
               );
@@ -310,24 +310,26 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           </div>
 
           {advancedOpen && (
-            <div className="px-4 py-3.5 border-t border-slate-200 bg-slate-50/70 space-y-3">
+            <div className="px-5 py-4 border-t border-slate-800/80 bg-slate-950/40 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-300">
                   Manual Sensor Controls
                 </span>
                 <button
                   type="button"
                   onClick={onRunCustomSignal}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 cursor-pointer"
                 >
                   Test Custom Signal
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="block p-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-600">
-                  <div className="flex justify-between font-medium text-slate-800 mb-1">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
+                  <div className="flex justify-between font-medium text-white mb-1.5">
                     <span>Impact</span>
-                    <span className="font-mono tabular-nums">{telemetry.impactG.toFixed(1)}G</span>
+                    <span className="font-mono tabular-nums text-sky-300">
+                      {telemetry.impactG.toFixed(1)}G
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -338,13 +340,15 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                     onChange={(e) =>
                       onChangeTelemetry({ ...telemetry, impactG: Number(e.target.value) })
                     }
-                    className="w-full accent-blue-600 cursor-pointer"
+                    className="w-full accent-sky-400 cursor-pointer"
                   />
                 </label>
-                <label className="block p-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-600">
-                  <div className="flex justify-between font-medium text-slate-800 mb-1">
+                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
+                  <div className="flex justify-between font-medium text-white mb-1.5">
                     <span>Heart Rate</span>
-                    <span className="font-mono tabular-nums">{telemetry.heartRateBpm} BPM</span>
+                    <span className="font-mono tabular-nums text-sky-300">
+                      {telemetry.heartRateBpm} BPM
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -358,13 +362,15 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         heartRateBpm: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-blue-600 cursor-pointer"
+                    className="w-full accent-sky-400 cursor-pointer"
                   />
                 </label>
-                <label className="block p-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-600">
-                  <div className="flex justify-between font-medium text-slate-800 mb-1">
+                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
+                  <div className="flex justify-between font-medium text-white mb-1.5">
                     <span>Stillness</span>
-                    <span className="font-mono tabular-nums">{telemetry.inactivitySeconds}s</span>
+                    <span className="font-mono tabular-nums text-sky-300">
+                      {telemetry.inactivitySeconds}s
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -378,13 +384,15 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         inactivitySeconds: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-blue-600 cursor-pointer"
+                    className="w-full accent-sky-400 cursor-pointer"
                   />
                 </label>
-                <label className="block p-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-600">
-                  <div className="flex justify-between font-medium text-slate-800 mb-1">
+                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
+                  <div className="flex justify-between font-medium text-white mb-1.5">
                     <span>Tilt</span>
-                    <span className="font-mono tabular-nums">{telemetry.tiltAngleDeg}°</span>
+                    <span className="font-mono tabular-nums text-sky-300">
+                      {telemetry.tiltAngleDeg}°
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -398,7 +406,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         tiltAngleDeg: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-blue-600 cursor-pointer"
+                    className="w-full accent-sky-400 cursor-pointer"
                   />
                 </label>
               </div>
@@ -407,8 +415,8 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
         </div>
 
         {/* Bottom: 4-Step Live Verification Strip */}
-        <div className="border-t border-slate-200">
-          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-slate-50/60 border-b border-slate-200">
+        <div className="border-t border-slate-800/80">
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 bg-slate-950/50 border-b border-slate-800/80">
             {HUMAN_STEPS.map((item) => {
               const isCompleted =
                 phaseState === 'alert_sent'
@@ -424,31 +432,31 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               return (
                 <div
                   key={item.step}
-                  className={`px-3 py-2.5 flex items-center justify-between gap-1 ${
-                    isActive ? 'bg-white border-b-2 border-b-blue-600' : ''
+                  className={`px-3.5 py-2.5 flex items-center justify-between gap-1 ${
+                    isActive ? 'bg-sky-500/10 border-b-2 border-b-sky-400' : ''
                   }`}
                 >
                   <span
                     className={`text-[11px] font-semibold truncate ${
                       isActive
-                        ? 'text-blue-700'
+                        ? 'text-sky-300'
                         : isCompleted
-                          ? 'text-emerald-700'
-                          : 'text-slate-600'
+                          ? 'text-emerald-400'
+                          : 'text-slate-400'
                     }`}
                   >
                     {item.title}
                   </span>
                   {isCompleted && (
-                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
                   )}
                 </div>
               );
             })}
           </div>
 
-          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-medium text-slate-700">
+          <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-medium text-slate-200">
               {phaseState === 'checking' && currentStep === 3
                 ? `Silent verification (${remainingSeconds}s) — alerting contacts automatically`
                 : phaseState === 'alert_sent' && !isConnected
@@ -462,20 +470,20 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   <button
                     type="button"
                     onClick={onImOkayCancel}
-                    className="px-2.5 py-1 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900 border border-slate-700 rounded-lg hover:bg-slate-800 cursor-pointer"
                   >
                     I&apos;m Okay
                   </button>
                   <button
                     type="button"
                     onClick={onSendHelpNow}
-                    className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded hover:bg-red-700 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 cursor-pointer"
                   >
                     Send Now
                   </button>
                 </>
               ) : (
-                <span className="text-[11px] text-slate-500 tabular-nums">
+                <span className="text-[11px] text-slate-400 tabular-nums">
                   {silentMode ? 'Silent' : 'Standard'} · Blocked: {falseAlarmClearedCount}
                 </span>
               )}

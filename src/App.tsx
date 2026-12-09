@@ -225,28 +225,30 @@ export default function App() {
 
       if (user) {
         setLocalGuestMode(false);
-        try {
-          await ensureUserAccountDoc(user);
-          const cloudPeople = await loadProtectedPeopleFromCloud(user.uid);
-          if (cloudPeople.length > 0) {
-            setProfiles((prev) => {
-              const byId = new Map<string, PersonProfile>();
-              prev.forEach((p) => byId.set(p.id, p));
-              cloudPeople.forEach((p) => byId.set(p.id, p));
-              return Array.from(byId.values());
-            });
-            setContactsByProfile((prev) => {
-              const next = { ...prev };
-              cloudPeople.forEach((p) => {
-                if (p.defaultContacts.length > 0) {
-                  next[p.id] = p.defaultContacts;
-                }
+        if (user.emailVerified) {
+          try {
+            await ensureUserAccountDoc(user);
+            const cloudPeople = await loadProtectedPeopleFromCloud(user.uid);
+            if (cloudPeople.length > 0) {
+              setProfiles((prev) => {
+                const byId = new Map<string, PersonProfile>();
+                prev.forEach((p) => byId.set(p.id, p));
+                cloudPeople.forEach((p) => byId.set(p.id, p));
+                return Array.from(byId.values());
               });
-              return next;
-            });
+              setContactsByProfile((prev) => {
+                const next = { ...prev };
+                cloudPeople.forEach((p) => {
+                  if (p.defaultContacts.length > 0) {
+                    next[p.id] = p.defaultContacts;
+                  }
+                });
+                return next;
+              });
+            }
+          } catch (err) {
+            console.warn('Cloud profile sync deferred — using local cache:', err);
           }
-        } catch (err) {
-          console.warn('Cloud profile sync deferred — using local cache:', err);
         }
       }
     });
@@ -254,9 +256,9 @@ export default function App() {
     return unsubscribeAuth;
   }, []);
 
-  // Firestore Live Alerts Subscription (gated on authReady + currentUser)
+  // Firestore Live Alerts Subscription (gated on authReady + verified currentUser)
   useEffect(() => {
-    if (!authReady || !currentUser?.uid) return;
+    if (!authReady || !currentUser?.uid || !currentUser.emailVerified) return;
     const unsubscribeAlerts = subscribeAlertsFromCloud(
       currentUser.uid,
       (cloudAlerts) => {
@@ -472,7 +474,7 @@ export default function App() {
     setSilentMode(newProfile.defaultSilentMode);
     setStatusMessage(`Now protecting ${newProfile.displayName}.`);
     meshRef.current?.send({ type: 'profile:upsert', payload: newProfile });
-    if (currentUser && isConnected) {
+    if (currentUser?.emailVerified && isConnected) {
       saveProtectedPersonToCloud(
         currentUser.uid,
         newProfile,
@@ -491,7 +493,7 @@ export default function App() {
       setSilentMode(remaining[0].defaultSilentMode);
     }
     meshRef.current?.send({ type: 'profile:delete', payload: { profileId } });
-    if (currentUser && isConnected) {
+    if (currentUser?.emailVerified && isConnected) {
       deleteProtectedPersonFromCloud(currentUser.uid, profileId).catch((err) =>
         console.warn('Cloud person delete deferred:', err),
       );
@@ -512,7 +514,7 @@ export default function App() {
       type: 'contacts:update',
       payload: { profileId: activeProfile.id, contacts: updatedList },
     });
-    if (currentUser && isConnected) {
+    if (currentUser?.emailVerified && isConnected) {
       saveProtectedPersonToCloud(currentUser.uid, activeProfile, updatedList).catch(
         (err) => console.warn('Cloud contact sync deferred:', err),
       );
@@ -529,7 +531,7 @@ export default function App() {
       type: 'contacts:update',
       payload: { profileId: activeProfile.id, contacts: updatedList },
     });
-    if (currentUser && isConnected) {
+    if (currentUser?.emailVerified && isConnected) {
       saveProtectedPersonToCloud(currentUser.uid, activeProfile, updatedList).catch(
         (err) => console.warn('Cloud contact sync deferred:', err),
       );
@@ -664,7 +666,7 @@ export default function App() {
 
       if (onlineNow) {
         meshRef.current?.send({ type: 'alert:upsert', payload: completedRecord });
-        if (latestRef.current.currentUser) {
+        if (latestRef.current.currentUser?.emailVerified) {
           saveAlertToCloud(latestRef.current.currentUser.uid, completedRecord).catch(
             (err) => console.warn('Cloud alert sync deferred:', err),
           );
@@ -897,7 +899,7 @@ export default function App() {
     setAlerts((prev) => prev.map((a) => (a.id === id ? completed : a)));
     if (onlineNow) {
       meshRef.current?.send({ type: 'alert:upsert', payload: completed });
-      if (latestRef.current.currentUser) {
+      if (latestRef.current.currentUser?.emailVerified) {
         saveAlertToCloud(latestRef.current.currentUser.uid, completed).catch((err) =>
           console.warn('Cloud GPS alert sync deferred:', err),
         );
@@ -1147,7 +1149,7 @@ export default function App() {
           prev.map((entry) => (entry.id === delivered.id ? syncedAlert : entry)),
         );
         meshRef.current?.send({ type: 'alert:upsert', payload: syncedAlert });
-        if (latestRef.current.currentUser) {
+        if (latestRef.current.currentUser?.emailVerified) {
           saveAlertToCloud(latestRef.current.currentUser.uid, syncedAlert).catch(
             (err) => console.warn('Cloud offline alert sync deferred:', err),
           );
@@ -1225,7 +1227,7 @@ export default function App() {
     );
     if (isConnected) {
       meshRef.current?.send({ type: 'alert:upsert', payload: refreshed });
-      if (currentUser) {
+      if (currentUser?.emailVerified) {
         saveAlertToCloud(currentUser.uid, refreshed).catch((err) =>
           console.warn('Cloud summary refresh deferred:', err),
         );
@@ -1250,7 +1252,7 @@ export default function App() {
     setStatusMessage('Start Live Guard, send a real SOS, or test any situation below.');
     if (isConnected) {
       meshRef.current?.send({ type: 'alerts:reset' });
-      if (currentUser) {
+      if (currentUser?.emailVerified) {
         clearAlertsInCloud(currentUser.uid).catch((err) =>
           console.warn('Cloud alert reset deferred:', err),
         );
@@ -1285,14 +1287,16 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 flex items-center gap-3 shadow-xs">
-          <img
-            src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
-            alt="SEDS Logo"
-            className="w-7 h-7 object-contain rounded"
-          />
-          <span className="text-sm font-medium text-slate-700">
+      <div className="min-h-screen bg-[#0A1322] flex items-center justify-center p-6">
+        <div className="bg-[#111D30] border border-slate-800 rounded-2xl px-6 py-5 flex items-center gap-3.5 shadow-xl">
+          <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
+              alt="SEDS Logo"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <span className="text-sm font-medium text-slate-200">
             Checking your safety console session...
           </span>
         </div>
@@ -1301,68 +1305,89 @@ export default function App() {
   }
 
   if (!currentUser && !localGuestMode) {
-    return <LoginView onContinueOffline={() => setLocalGuestMode(true)} />;
+    return (
+      <LoginView
+        silentMode={silentMode}
+        onToggleSilentMode={() => setSilentMode((prev) => !prev)}
+        onContinueOffline={() => setLocalGuestMode(true)}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#0A1322] text-slate-100 flex flex-col relative">
+      {/* Subtle Top Atmospheric Ambient Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-80 opacity-60"
+        style={{
+          background:
+            'radial-gradient(ellipse 75% 80% at 50% 0%, rgba(29, 98, 155, 0.22) 0%, rgba(10, 19, 34, 0) 100%)',
+        }}
+      />
+
       {/* Clean 3-Zone Top Bar */}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+      <header className="bg-[#0D1729]/90 backdrop-blur-md border-b border-slate-800/90 sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-wider whitespace-nowrap shrink-0"
           >
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
-              alt="SEDS Logo"
-              className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
-            />
-            <span>SEDS</span>
+            <div className="w-8 h-8 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 shadow-xs">
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
+                alt="SEDS Logo"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <span>
+              <span className="text-white">SE</span>
+              <span className="text-[#38BDF8]">DS</span>
+            </span>
           </a>
 
           <nav
             aria-label="Workspace sections"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-400"
           >
             <a
               href="#setup"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               People &amp; Setup
             </a>
             <a
               href="#scenarios"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Live Protection
             </a>
             <a
               href="#alert-cards"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Alert Message
             </a>
             <a
               href="#offline-safety"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Real-Time Mesh
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             {currentUser ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden sm:inline text-xs font-medium text-slate-600 max-w-[160px] truncate">
+              <div className="flex items-center gap-2.5">
+                <span className="hidden sm:inline text-xs font-medium text-slate-300 max-w-[160px] truncate">
                   {currentUser.displayName || currentUser.email}
                 </span>
                 <button
                   type="button"
                   onClick={() => void signOut(auth)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:bg-slate-800 hover:border-slate-600 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <LogOut className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                   Sign Out
                 </button>
               </div>
@@ -1370,7 +1395,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLocalGuestMode(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                 Sign In
@@ -1380,9 +1405,9 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:bg-slate-800 hover:border-slate-600 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               Reset Alerts
             </button>
           </div>
@@ -1391,9 +1416,9 @@ export default function App() {
 
       <main
         id="top"
-        className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4"
+        className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Obsidian Control Rail */}
           <div className="lg:col-span-3">
             <LeftControlRail
