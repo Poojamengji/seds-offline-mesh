@@ -809,7 +809,7 @@ export default function App() {
       clearScheduledTimers();
       stopScenarioRecorder();
 
-      if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
+      if (latestRef.current.autoRecordAudio) {
         setIsRecordingNow(true);
         scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
       }
@@ -1117,7 +1117,7 @@ export default function App() {
     stopScenarioRecorder();
     pendingCheckRef.current = null;
 
-    if (autoRecordAudio && !draftAudioClip) {
+    if (autoRecordAudio) {
       setIsRecordingNow(true);
       scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }
@@ -1199,7 +1199,7 @@ export default function App() {
       return;
     }
 
-    if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
+    if (latestRef.current.autoRecordAudio) {
       setIsRecordingNow(true);
       scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }
