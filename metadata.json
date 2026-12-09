@@ -1,0 +1,6 @@
+{
+  "name": "SEDS Offline Mesh & Responder Console",
+  "description": "4-stage emergency detection pipeline, offline peer-hop mesh queue, beneficiary presets, and Gemini-assisted responder incident summaries.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
