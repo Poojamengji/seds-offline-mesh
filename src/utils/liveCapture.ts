@@ -1,4 +1,12 @@
-import { AudioClip, LiveLocation, SavedAlertRecord } from '../types/seds';
+import {
+  AudioClip,
+  LiveLocation,
+  SavedAlertRecord,
+  ShakeEvent,
+  ShakeSample,
+  ShakeSettings,
+} from '../types/seds';
+import { startShakeDetection } from './shakeDetection';
 
 export function buildGoogleMapsLink(loc: LiveLocation): string {
   return `https://maps.google.com/?q=${loc.lat.toFixed(6)},${loc.lng.toFixed(6)}`;
@@ -250,52 +258,24 @@ export function startLiveMotionMonitor(handlers: {
   onMotion: (impactG: number) => void;
   onOrientation?: (tiltDeg: number) => void;
   onSupportChange?: (supported: boolean) => void;
+  onShake?: (event: ShakeEvent) => void;
+  onShakeSample?: (sample: ShakeSample) => void;
+  onUnavailable?: (reason: string) => void;
+  settings?: ShakeSettings | (() => ShakeSettings);
 }): () => void {
-  if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) {
-    handlers.onSupportChange?.(false);
-    return () => {};
-  }
+  const detection = startShakeDetection({
+    settings: handlers.settings,
+    onShake: (event) => handlers.onShake?.(event),
+    onSample: (sample) => {
+      handlers.onMotion(sample.impactG);
+      handlers.onShakeSample?.(sample);
+    },
+    onOrientation: handlers.onOrientation,
+    onSupportChange: handlers.onSupportChange,
+    onUnavailable: handlers.onUnavailable,
+  });
 
-  let receivedSample = false;
-  const fallbackTimer = window.setTimeout(() => {
-    if (!receivedSample) {
-      handlers.onSupportChange?.(false);
-    }
-  }, 1500);
-
-  const handleMotion = (event: DeviceMotionEvent) => {
-    const acc = event.accelerationIncludingGravity;
-    if (!acc || (acc.x === null && acc.y === null && acc.z === null)) return;
-    receivedSample = true;
-    window.clearTimeout(fallbackTimer);
-    handlers.onSupportChange?.(true);
-
-    const x = acc.x ?? 0;
-    const y = acc.y ?? 0;
-    const z = acc.z ?? 0;
-    const magG = Math.sqrt(x * x + y * y + z * z) / 9.81;
-    handlers.onMotion(Number(magG.toFixed(2)));
-  };
-
-  const handleOrientation = (event: DeviceOrientationEvent) => {
-    if (event.beta === null && event.gamma === null) return;
-    const beta = Math.abs(event.beta ?? 0);
-    const gamma = Math.abs(event.gamma ?? 0);
-    const tilt = Math.min(
-      90,
-      Math.round(Math.max(beta > 90 ? 180 - beta : beta, gamma)),
-    );
-    handlers.onOrientation?.(tilt);
-  };
-
-  window.addEventListener('devicemotion', handleMotion);
-  window.addEventListener('deviceorientation', handleOrientation);
-
-  return () => {
-    window.clearTimeout(fallbackTimer);
-    window.removeEventListener('devicemotion', handleMotion);
-    window.removeEventListener('deviceorientation', handleOrientation);
-  };
+  return detection.stop;
 }
 
 export interface ActiveAudioRecorder {

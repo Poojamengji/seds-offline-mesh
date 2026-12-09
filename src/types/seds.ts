@@ -120,6 +120,55 @@ export interface SavedAlertRecord {
   isSummarizing?: boolean;
 }
 
+export type ShakeIntensity = 'light' | 'medium' | 'strong';
+
+export type ShakeAction = 'ignore' | 'status' | 'share_gps' | 'sos';
+
+export type ShakePermissionState =
+  | 'unknown'
+  | 'granted'
+  | 'denied'
+  | 'unsupported'
+  | 'not_required';
+
+export interface ShakeActionMap {
+  light: ShakeAction;
+  medium: ShakeAction;
+  strong: ShakeAction;
+}
+
+export interface ShakeSettings {
+  enabled: boolean;
+  /** 0 = least sensitive, 100 = most sensitive. */
+  sensitivity: number;
+  /** Minimum quiet period between triggered shake actions, in milliseconds. */
+  cooldownMs: number;
+  /** What each detected shake intensity should do. */
+  actions: ShakeActionMap;
+}
+
+export interface ShakeSample {
+  /** Total acceleration including gravity, in G (1.0 at rest). */
+  impactG: number;
+  /** Gravity-removed linear acceleration magnitude, in G. */
+  linearG: number;
+  /** Gyroscope rotation magnitude, in degrees/second. */
+  rotationDegPerSec: number;
+  tiltDeg: number | null;
+}
+
+export interface ShakeEvent {
+  intensity: ShakeIntensity;
+  /** Combined normalized shake strength (1.0 = threshold). */
+  score: number;
+  peakAccelerationG: number;
+  peakImpactG: number;
+  peakRotationDegPerSec: number;
+  motionPeaks: number;
+  tiltDeg: number | null;
+  timestamp: number;
+}
+
 export interface LiveSensorFeed {
   isArmed: boolean;
   gpsActive: boolean;
@@ -129,4 +178,9 @@ export interface LiveSensorFeed {
   liveImpactG: number | null;
   liveTiltDeg: number | null;
   lastSensorUpdate: string | null;
+  shakeEnabled: boolean;
+  shakePermission: ShakePermissionState;
+  lastShakeIntensity: ShakeIntensity | null;
+  lastShakeScore: number | null;
+  motionFallbackNote?: string;
 }

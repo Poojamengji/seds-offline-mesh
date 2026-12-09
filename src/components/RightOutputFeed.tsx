@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -105,17 +105,17 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
       <section
         id="alert-cards"
         aria-labelledby="alerts-heading"
-        className="bg-[#111D30]/95 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl"
+        className="bg-[#e6fffb]/96 backdrop-blur-md border border-teal-300/70 rounded-2xl overflow-hidden shadow-[0_18px_40px_-20px_rgba(17,94,89,0.28)]"
       >
-        <div className="px-5 py-4 border-b border-slate-800/80 flex items-center justify-between gap-2">
+        <div className="px-5 py-4 border-b border-teal-100 flex items-center justify-between gap-2">
           <div>
             <h2
               id="alerts-heading"
-              className="text-sm font-semibold text-white"
+              className="text-sm font-semibold text-slate-900"
             >
               Message Sent to Contacts
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Live GPS link, voice clip &amp; next steps
             </p>
           </div>
@@ -124,7 +124,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
               <button
                 type="button"
                 onClick={() => void handleNativeShare(activeAlert)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-sky-300 bg-sky-500/15 border border-sky-500/30 rounded-lg hover:bg-sky-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 bg-teal-500/15 border border-teal-500/30 rounded-lg hover:bg-teal-500/25 cursor-pointer"
               >
                 <Share2 className="w-3 h-3" aria-hidden="true" />
                 Share
@@ -132,7 +132,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyMessage(activeAlert)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-200 bg-slate-900 border border-slate-700 rounded-lg hover:border-slate-500 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-900 border border-slate-300 rounded-lg hover:border-slate-500 cursor-pointer"
               >
                 {copiedId === activeAlert.id ? (
                   <>
@@ -151,7 +151,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                 disabled={activeAlert.isSummarizing}
                 onClick={() => onRefreshSummary(activeAlert.id)}
                 aria-label="Refresh summary"
-                className="p-1.5 text-slate-300 bg-slate-900 border border-slate-700 rounded-lg hover:border-slate-500 disabled:opacity-50 cursor-pointer"
+                className="p-1.5 text-slate-700 bg-slate-900 border border-slate-300 rounded-lg hover:border-slate-500 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${activeAlert.isSummarizing ? 'animate-spin' : ''}`}
@@ -163,8 +163,8 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
         </div>
 
         {!activeAlert ? (
-          <div className="p-6 text-center text-xs text-slate-400 leading-relaxed">
-            Trigger <strong className="text-slate-200">Send Real SOS Now</strong> or pick any situation in the middle panel to view the live alert message synced to contacts.
+          <div className="p-6 text-center text-xs text-slate-500 leading-relaxed">
+            Trigger <strong className="text-slate-700">Send Real SOS Now</strong> or pick any situation in the middle panel to view the live alert message synced to contacts.
           </div>
         ) : (
           <div className="divide-y divide-slate-800/80">
@@ -201,17 +201,17 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                         {activeAlert.silentMode && (
                           <>
                             <span className="text-slate-600" aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1 font-medium text-sky-400">
+                            <span className="inline-flex items-center gap-1 font-medium text-teal-600">
                               <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
                               Silent
                             </span>
                           </>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-slate-400">
+                      <span className="inline-flex items-center gap-1 text-slate-500">
                         {summary.source === 'gemini' ? (
                           <>
-                            <Sparkles className="w-3 h-3 text-sky-400" aria-hidden="true" />
+                            <Sparkles className="w-3 h-3 text-teal-600" aria-hidden="true" />
                             Gemini
                           </>
                         ) : (
@@ -220,7 +220,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                       </span>
                     </div>
 
-                    <h3 className="text-sm font-semibold text-white leading-snug">
+                    <h3 className="text-sm font-semibold text-slate-900 leading-snug">
                       {summary.headline}
                     </h3>
                   </div>
@@ -233,18 +233,18 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                           src={profile.avatarUrl}
                           alt={profile.displayName}
                           fallbackLabel={profile.shortName}
-                          className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700"
+                          className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-300"
                         />
                       ) : (
-                        <div className="w-9 h-9 rounded-lg shrink-0 bg-sky-500/20 border border-sky-400/40 text-sky-200 flex items-center justify-center text-xs font-bold">
+                        <div className="w-9 h-9 rounded-lg shrink-0 bg-teal-500/20 border border-teal-400/40 text-teal-700 flex items-center justify-center text-xs font-bold">
                           {profile.shortName.slice(0, 2).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white truncate">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
                           {activeAlert.profileName}
                         </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
+                        <div className="text-[11px] text-slate-500 tabular-nums">
                           Sent to {activeAlert.contactsNotified.length} contact(s)
                         </div>
                       </div>
@@ -256,28 +256,28 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                         return (
                           <div
                             key={c.id}
-                            className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300"
+                            className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700"
                           >
                             <div className="min-w-0">
-                              <span className="inline-flex items-center gap-1.5 font-medium text-white truncate">
-                                <Phone className="w-3 h-3 text-sky-400 shrink-0" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-1.5 font-medium text-slate-900 truncate">
+                                <Phone className="w-3 h-3 text-teal-600 shrink-0" aria-hidden="true" />
                                 {c.name}
                               </span>
-                              <span className="font-mono text-[11px] tabular-nums text-slate-400 ml-1.5">
+                              <span className="font-mono text-[11px] tabular-nums text-slate-500 ml-1.5">
                                 {c.phone}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <a
                                 href={buildEmailLink(c.email || `${c.name.toLowerCase().replace(/\s+/g, '')}@example.com`, shareText)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-300 bg-sky-500/15 border border-sky-500/35 rounded-md hover:bg-sky-500/25"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-teal-500/15 border border-teal-500/35 rounded-md hover:bg-teal-500/25"
                               >
                                 <Mail className="w-3 h-3" aria-hidden="true" />
                                 Email
                               </a>
                               <a
                                 href={buildSmsLink(c.phone, shareText)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-200 bg-slate-900 border border-slate-700 rounded-md hover:border-slate-500"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-900 border border-slate-300 rounded-md hover:border-slate-500"
                               >
                                 <MessageSquare className="w-3 h-3" aria-hidden="true" />
                                 SMS
@@ -300,9 +300,9 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
 
                   {/* Live Map Link */}
                   <div className="p-5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-900">
                       <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                        <MapPin className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
                         {activeAlert.liveLocation.source === 'live_gps'
                           ? 'Live Device GPS'
                           : 'Area Estimate GPS'}
@@ -311,19 +311,19 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                         href={mapUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 hover:underline"
+                        className="inline-flex items-center gap-1 text-xs text-teal-600 hover:text-teal-700 hover:underline"
                       >
                         Open Map
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     </div>
-                    <div className="font-mono text-xs text-slate-300 tabular-nums">
+                    <div className="font-mono text-xs text-slate-700 tabular-nums">
                       {activeAlert.liveLocation.lat.toFixed(5)},{' '}
                       {activeAlert.liveLocation.lng.toFixed(5)}
                       {activeAlert.liveLocation.accuracyM !== undefined &&
                         ` (±${activeAlert.liveLocation.accuracyM}m)`}
                     </div>
-                    <div className="text-xs text-slate-400">
+                    <div className="text-xs text-slate-500">
                       {summary.whereTheyAre}
                     </div>
                     {activeAlert.liveLocation.statusNote && (
@@ -341,7 +341,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
 
                   {/* Playable Audio */}
                   <div className="p-5 space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                       <Mic className="w-3.5 h-3.5 text-red-400" aria-hidden="true" />
                       <span>
                         {activeAlert.audioClip
@@ -356,7 +356,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                         className="w-full h-8"
                       />
                     ) : (
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-500">
                         Use Record Mic on the left or allow microphone access to attach voice audio.
                       </p>
                     )}
@@ -364,13 +364,13 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
 
                   {/* What Happened & Next Steps */}
                   <div className="p-5 space-y-2.5 text-xs">
-                    <p className="text-slate-300 leading-relaxed">
+                    <p className="text-slate-700 leading-relaxed">
                       {summary.whatHappened}
                     </p>
-                    <ol className="space-y-1.5 text-slate-200 pt-1">
+                    <ol className="space-y-1.5 text-slate-700 pt-1">
                       {summary.whatToDoNext.map((stepText, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <span className="font-mono font-semibold text-sky-400 tabular-nums">
+                          <span className="font-mono font-semibold text-teal-600 tabular-nums">
                             0{idx + 1}.
                           </span>
                           <span>{stepText}</span>
@@ -389,17 +389,17 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
       <section
         id="offline-safety"
         aria-labelledby="offline-heading"
-        className="bg-[#111D30]/95 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl flex-1 flex flex-col"
+        className="bg-[#e6fffb]/96 backdrop-blur-md border border-teal-300/70 rounded-2xl overflow-hidden shadow-[0_18px_40px_-20px_rgba(17,94,89,0.28)] flex-1 flex flex-col"
       >
-        <div className="px-5 py-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-4 border-b border-teal-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2
               id="offline-heading"
-              className="text-sm font-semibold text-white"
+              className="text-sm font-semibold text-slate-900"
             >
               Real-Time &amp; Offline Mesh
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               {isConnected && wsSynced
                 ? `${connectedDevices} live device(s) connected`
                 : 'Offline — queued safely on this device'}
@@ -410,7 +410,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
               type="button"
               onClick={onAutoReplayP2P}
               disabled={waitingCount === 0 || isAutoReplaying}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-[#0F766E] via-[#14B8A6] to-[#5EEAD4] rounded-lg hover:opacity-95 disabled:opacity-40 cursor-pointer"
             >
               <Play className="w-3 h-3" aria-hidden="true" />
               {isAutoReplaying ? 'Relaying...' : 'Auto-Replay'}
@@ -419,7 +419,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
               type="button"
               onClick={onPassAllOffline}
               disabled={waitingCount === 0 || isAutoReplaying}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-sky-300 bg-sky-500/15 border border-sky-500/30 rounded-lg hover:bg-sky-500/25 disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 bg-teal-500/15 border border-teal-500/30 rounded-lg hover:bg-teal-500/25 disabled:opacity-40 cursor-pointer"
             >
               <Share2 className="w-3 h-3" aria-hidden="true" />
               Hop
@@ -427,7 +427,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
           </div>
         </div>
 
-        <div className="p-4 border-b border-slate-800/80 bg-slate-950/40 grid grid-cols-2 gap-2.5">
+        <div className="p-4 border-b border-teal-100 bg-[#f0fdfa] grid grid-cols-2 gap-2.5">
           {RELAY_NODE_SEQUENCE.map((node, idx) => {
             const reached = activeAlert ? idx <= activeAlert.hopIndex : false;
             const isCurrent = activeAlert ? idx === activeAlert.hopIndex : false;
@@ -441,10 +441,10 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                   isDelivered
                     ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
                     : isCurrent
-                      ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                      ? 'bg-teal-500/15 border-teal-400/50 text-teal-700'
                       : reached
-                        ? 'bg-slate-900/70 border-slate-700 text-white'
-                        : 'bg-slate-900/35 border-slate-800 text-slate-500'
+                        ? 'bg-[#f0fdfa] border-slate-300 text-slate-900'
+                        : 'bg-[#f0fdfa] border-slate-800 text-slate-500'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 font-semibold">
@@ -452,7 +452,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                   {isDelivered ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
                   ) : reached ? (
-                    <ArrowRight className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 text-teal-600 shrink-0" aria-hidden="true" />
                   ) : (
                     <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                   )}
@@ -464,8 +464,8 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
 
         <div className="flex-1 divide-y divide-slate-800/80 max-h-[190px] overflow-y-auto">
           {alerts.length === 0 ? (
-            <div className="p-5 text-center text-xs text-slate-400">
-              Open a second browser window to watch alerts sync live, or switch to <strong className="text-slate-200">Offline</strong> to queue &amp; relay locally.
+            <div className="p-5 text-center text-xs text-slate-500">
+              Open a second browser window to watch alerts sync live, or switch to <strong className="text-slate-700">Offline</strong> to queue &amp; relay locally.
             </div>
           ) : (
             alerts.map((alert) => {
@@ -481,15 +481,15 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                   key={alert.id}
                   onClick={() => onSelectAlert(alert.id)}
                   className={`px-5 py-3 flex items-center justify-between gap-2 cursor-pointer text-xs transition-colors ${
-                    isSelected ? 'bg-sky-500/10' : 'hover:bg-slate-900/60'
+                    isSelected ? 'bg-teal-500/10' : 'hover:bg-[#f0fdfa]'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-white truncate">
+                    <div className="font-semibold text-slate-900 truncate">
                       {alert.scenarioTitle} · {alert.profileName.split('—')[0].trim()}
                     </div>
-                    <div className="font-mono text-[11px] text-slate-400 truncate">
-                      {alert.hopPath.join(' → ')}
+                    <div className="font-mono text-[11px] text-slate-500 truncate">
+                      {alert.hopPath.join(' â†’ ')}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -507,7 +507,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                           e.stopPropagation();
                           onPassToNextNode(alert.id);
                         }}
-                        className="px-2 py-0.5 text-[11px] font-medium text-sky-300 bg-slate-900 border border-slate-700 rounded-md hover:border-sky-400/60 cursor-pointer"
+                        className="px-2 py-0.5 text-[11px] font-medium text-teal-700 bg-slate-900 border border-slate-300 rounded-md hover:border-teal-400/60 cursor-pointer"
                       >
                         Next
                       </button>

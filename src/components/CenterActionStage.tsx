@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   Activity,
   AlertOctagon,
@@ -26,6 +26,8 @@ import {
   SafetyStep,
   ScenarioId,
   SensorTelemetry,
+  ShakeAction,
+  ShakeSettings,
 } from '../types/seds';
 import { SafeImage } from './SafeImage';
 
@@ -44,6 +46,9 @@ interface CenterActionStageProps {
   telemetry: SensorTelemetry;
   onChangeTelemetry: (next: SensorTelemetry) => void;
   onRunCustomSignal: () => void;
+  onSimulateShake: (intensity: 'light' | 'medium' | 'strong') => void;
+  shakeSettings: ShakeSettings;
+  onChangeShakeSettings: (next: ShakeSettings) => void;
   currentStep: SafetyStep;
   phaseState: 'idle' | 'checking' | 'false_alarm_cleared' | 'alert_sent';
   statusMessage: string;
@@ -70,8 +75,8 @@ const SCENARIO_META: Record<
     hint: 'Home fall alert',
   },
   feeling_unsafe: {
-    icon: <EyeOff className="w-4 h-4 text-sky-400" aria-hidden="true" />,
-    iconBg: 'bg-sky-500/15 border border-sky-500/30',
+    icon: <EyeOff className="w-4 h-4 text-teal-600" aria-hidden="true" />,
+    iconBg: 'bg-teal-500/15 border border-teal-500/30',
     hint: 'Silent discreet alert',
   },
   workplace_hazard: {
@@ -106,6 +111,9 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   telemetry,
   onChangeTelemetry,
   onRunCustomSignal,
+  onSimulateShake,
+  shakeSettings,
+  onChangeShakeSettings,
   currentStep,
   phaseState,
   statusMessage,
@@ -123,45 +131,45 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       {/* Top Command Hero + Real-Time Guard & Live SOS */}
       <section
         aria-live="polite"
-        className="relative rounded-2xl overflow-hidden border border-slate-800/90 bg-[#111D30] min-h-[210px] flex flex-col justify-between shadow-xl"
+        className="relative rounded-2xl overflow-hidden border border-teal-400/45 bg-teal-950 min-h-[210px] flex flex-col justify-between shadow-[0_18px_44px_-22px_rgba(15,118,110,0.38)]"
       >
         <SafeImage
           src={HERO_IMAGE_URL}
           alt="Calm sunlit living room table with smartwatch and phone"
           fallbackLabel="SEDS Safety Shield"
-          className="absolute inset-0 w-full h-full object-cover opacity-35"
+          className="absolute inset-0 w-full h-full object-cover opacity-25"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-r from-[#0A1322]/95 via-[#0E1A2E]/90 to-[#11223D]/80"
+          className="absolute inset-0 bg-gradient-to-r from-teal-950/95 via-teal-950/82 to-slate-950/68"
           aria-hidden="true"
         />
 
         <div className="relative z-10 p-5 sm:p-6 flex flex-col justify-between gap-4 flex-1 text-white">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-50">
               {bannerTone === 'safe' ? (
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
               ) : bannerTone === 'silent' ? (
-                <EyeOff className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+                <EyeOff className="w-4 h-4 text-teal-300 shrink-0" aria-hidden="true" />
               ) : bannerTone === 'delivered' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
               ) : (
-                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
               )}
               <span>{bannerTitle}</span>
             </div>
 
-            <span className="text-xs text-slate-300">
+            <span className="text-xs text-teal-100">
               Watching <strong className="text-white">{activeProfile.shortName}</strong>
             </span>
           </div>
 
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-balance text-white">
               Silent Protection Console
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed max-w-lg">
-              Live browser GPS, ambient voice capture, and automatic false-alarm filtering synced across devices—even offline.
+            <p className="text-xs sm:text-sm text-teal-50 mt-1.5 leading-relaxed max-w-lg">
+              Live browser GPS, ambient voice capture, and automatic false-alarm filtering synced across devices - even offline.
             </p>
           </div>
 
@@ -174,7 +182,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
                 liveSensors.isArmed
                   ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700 shadow-[0_6px_20px_-4px_rgba(16,185,129,0.5)]'
-                  : 'bg-gradient-to-r from-[#2563EB] to-[#06B6D4] border-sky-400/30 text-white hover:opacity-95 shadow-[0_8px_22px_-6px_rgba(6,182,212,0.45)]'
+                  : 'bg-gradient-to-r from-[#0F766E] via-[#14B8A6] to-[#5EEAD4] border-teal-300/60 text-white hover:brightness-105 shadow-[0_10px_24px_-10px_rgba(15,118,110,0.55)]'
               }`}
             >
               <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -201,13 +209,13 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       {liveSensors.isArmed && (
         <section
           aria-label="Live sensor streams"
-          className="bg-[#111D30]/95 border border-emerald-500/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 shadow-lg"
+          className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 shadow-[0_10px_24px_-18px_rgba(16,185,129,0.3)]"
         >
           <div className="flex items-center gap-2.5 text-xs">
             <MapPin className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="font-semibold text-white">Live GPS Watch</div>
-              <div className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
+              <div className="font-semibold text-slate-900">Live GPS Watch</div>
+              <div className="font-mono text-[11px] text-slate-700 tabular-nums truncate">
                 {liveLocation && liveLocation.source === 'live_gps'
                   ? `${liveLocation.lat.toFixed(4)}, ${liveLocation.lng.toFixed(4)}`
                   : 'Tracking spot...'}
@@ -216,31 +224,44 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 text-xs">
-            <Mic className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+            <Mic className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between font-semibold text-white">
+              <div className="flex items-center justify-between font-semibold text-slate-900">
                 <span>Live Mic</span>
-                <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                <span className="font-mono text-[11px] text-slate-700 tabular-nums">
                   {liveSensors.micActive ? `${liveSensors.ambientSoundPct}%` : 'Blocked'}
                 </span>
               </div>
               <div className="w-full h-1.5 bg-slate-800 rounded-sm overflow-hidden mt-1.5">
                 <div
-                  className="h-full bg-sky-400 transition-all duration-100"
+                  className="h-full bg-teal-400 transition-all duration-100"
                   style={{ width: `${liveSensors.ambientSoundPct}%` }}
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs">
+          <div
+            className="flex items-center gap-2.5 text-xs"
+            title={liveSensors.motionFallbackNote}
+          >
             <Activity className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="font-semibold text-white">Motion Sensor</div>
-              <div className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
+              <div className="font-semibold text-slate-900">
+                Motion &amp; Shake
+              </div>
+              <div className="font-mono text-[11px] text-slate-700 tabular-nums truncate">
                 {liveSensors.motionSupported && liveSensors.liveImpactG !== null
-                  ? `${liveSensors.liveImpactG.toFixed(2)}G live`
-                  : 'Ready (SOS / Scenarios)'}
+                  ? `${liveSensors.liveImpactG.toFixed(2)}G${
+                      liveSensors.lastShakeIntensity
+                        ? ` · ${liveSensors.lastShakeIntensity} shake`
+                        : ' live'
+                    }`
+                  : liveSensors.shakePermission === 'denied'
+                    ? 'Motion permission blocked'
+                    : liveSensors.shakePermission === 'unsupported'
+                      ? 'Sensors unavailable — use SOS'
+                      : 'Ready (SOS / Scenarios)'}
               </div>
             </div>
           </div>
@@ -248,14 +269,14 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       )}
 
       {/* Main Situation Launcher & 4-Step Verification */}
-      <section className="bg-[#111D30]/95 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl flex-1 flex flex-col justify-between">
+      <section className="bg-[#e6fffb]/96 backdrop-blur-md border border-teal-300/70 rounded-2xl overflow-hidden shadow-[0_18px_40px_-20px_rgba(17,94,89,0.28)] flex-1 flex flex-col justify-between">
         <div>
-          <div className="px-5 py-4 border-b border-slate-800/80 flex items-center justify-between gap-3">
+          <div className="px-5 py-4 border-b border-teal-100 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white tracking-tight">
+              <h2 className="text-base font-semibold text-slate-900 tracking-tight">
                 Try a Real-Life Situation
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Test how SEDS protects {activeProfile.shortName} automatically
               </p>
             </div>
@@ -263,7 +284,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               type="button"
               onClick={() => setAdvancedOpen((prev) => !prev)}
               aria-expanded={advancedOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:border-slate-500 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:border-slate-500 cursor-pointer"
             >
               <span>Sensors</span>
               {advancedOpen ? (
@@ -289,8 +310,8 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                     isFullRow ? 'sm:col-span-2' : ''
                   } ${
                     isSelected
-                      ? 'bg-sky-500/15 border-sky-400/70 ring-1 ring-sky-400/40'
-                      : 'bg-slate-900/50 border-slate-800 hover:bg-slate-800/60 hover:border-slate-700'
+                      ? 'bg-teal-500/15 border-teal-400/70 ring-1 ring-teal-400/40'
+                      : 'bg-slate-100 border-slate-800 hover:bg-teal-50 hover:border-slate-300'
                   }`}
                 >
                   <span
@@ -299,10 +320,10 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                     {meta.icon}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-white group-hover:text-sky-300 transition-colors truncate">
+                    <div className="text-sm font-semibold text-slate-900 group-hover:text-teal-700 transition-colors truncate">
                       {scenario.title}
                     </div>
-                    <div className="text-xs text-slate-400 truncate">{meta.hint}</div>
+                    <div className="text-xs text-slate-500 truncate">{meta.hint}</div>
                   </div>
                 </button>
               );
@@ -310,24 +331,24 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           </div>
 
           {advancedOpen && (
-            <div className="px-5 py-4 border-t border-slate-800/80 bg-slate-950/40 space-y-3">
+            <div className="px-5 py-4 border-t border-teal-100 bg-[#f0fdfa] space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-300">
+                <span className="text-xs font-semibold text-slate-700">
                   Manual Sensor Controls
                 </span>
                 <button
                   type="button"
                   onClick={onRunCustomSignal}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#0F766E] via-[#14B8A6] to-[#5EEAD4] rounded-lg hover:opacity-95 cursor-pointer"
                 >
                   Test Custom Signal
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  <div className="flex justify-between font-medium text-white mb-1.5">
+                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
                     <span>Impact</span>
-                    <span className="font-mono tabular-nums text-sky-300">
+                    <span className="font-mono tabular-nums text-teal-700">
                       {telemetry.impactG.toFixed(1)}G
                     </span>
                   </div>
@@ -340,13 +361,13 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                     onChange={(e) =>
                       onChangeTelemetry({ ...telemetry, impactG: Number(e.target.value) })
                     }
-                    className="w-full accent-sky-400 cursor-pointer"
+                    className="w-full accent-teal-500 cursor-pointer"
                   />
                 </label>
-                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  <div className="flex justify-between font-medium text-white mb-1.5">
+                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
                     <span>Heart Rate</span>
-                    <span className="font-mono tabular-nums text-sky-300">
+                    <span className="font-mono tabular-nums text-teal-700">
                       {telemetry.heartRateBpm} BPM
                     </span>
                   </div>
@@ -362,13 +383,13 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         heartRateBpm: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-sky-400 cursor-pointer"
+                    className="w-full accent-teal-500 cursor-pointer"
                   />
                 </label>
-                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  <div className="flex justify-between font-medium text-white mb-1.5">
+                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
                     <span>Stillness</span>
-                    <span className="font-mono tabular-nums text-sky-300">
+                    <span className="font-mono tabular-nums text-teal-700">
                       {telemetry.inactivitySeconds}s
                     </span>
                   </div>
@@ -384,13 +405,13 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         inactivitySeconds: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-sky-400 cursor-pointer"
+                    className="w-full accent-teal-500 cursor-pointer"
                   />
                 </label>
-                <label className="block p-3 bg-slate-900/70 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  <div className="flex justify-between font-medium text-white mb-1.5">
+                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
                     <span>Tilt</span>
-                    <span className="font-mono tabular-nums text-sky-300">
+                    <span className="font-mono tabular-nums text-teal-700">
                       {telemetry.tiltAngleDeg}°
                     </span>
                   </div>
@@ -406,17 +427,135 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                         tiltAngleDeg: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-sky-400 cursor-pointer"
+                    className="w-full accent-teal-500 cursor-pointer"
                   />
                 </label>
+              </div>
+
+              <div className="p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">Shake Detection</div>
+                    <div className="text-[10px] text-slate-500">
+                      Accelerometer + gyroscope
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={shakeSettings.enabled}
+                      onChange={(e) =>
+                        onChangeShakeSettings({
+                          ...shakeSettings,
+                          enabled: e.target.checked,
+                        })
+                      }
+                      className="accent-teal-500 rounded"
+                    />
+                    <span>{shakeSettings.enabled ? 'ON' : 'OFF'}</span>
+                  </label>
+                </div>
+
+                <div className="rounded-lg border border-teal-200 bg-teal-50/80 p-2.5">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div>
+                      <div className="font-semibold text-slate-900">iPhone Demo Mode</div>
+                      <div className="text-[10px] text-slate-600">Use if motion sensors are unavailable on iOS browser.</div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button type="button" onClick={() => onSimulateShake('light')} className="px-2 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-teal-50 font-semibold cursor-pointer">Sim Light</button>
+                    <button type="button" onClick={() => onSimulateShake('medium')} className="px-2 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold cursor-pointer">Sim Medium</button>
+                    <button type="button" onClick={() => onSimulateShake('strong')} className="px-2 py-1.5 rounded-md border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 font-semibold cursor-pointer">Sim Strong</button>
+                  </div>
+                </div>
+
+                <label className="block">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
+                    <span>Sensitivity</span>
+                    <span className="font-mono tabular-nums text-teal-700">
+                      {shakeSettings.sensitivity}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={shakeSettings.sensitivity}
+                    onChange={(e) =>
+                      onChangeShakeSettings({
+                        ...shakeSettings,
+                        sensitivity: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-teal-500 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>Firm</span>
+                    <span>Easier</span>
+                  </div>
+                </label>
+
+                <label className="block">
+                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
+                    <span>Cooldown</span>
+                    <span className="font-mono tabular-nums text-teal-700">
+                      {(shakeSettings.cooldownMs / 1000).toFixed(1)}s
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={500}
+                    max={5000}
+                    step={100}
+                    value={shakeSettings.cooldownMs}
+                    onChange={(e) =>
+                      onChangeShakeSettings({
+                        ...shakeSettings,
+                        cooldownMs: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-teal-500 cursor-pointer"
+                  />
+                </label>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(['light', 'medium', 'strong'] as const).map((intensity) => (
+                    <label key={intensity} className="block">
+                      <span className="block font-medium text-slate-900 capitalize mb-1">
+                        {intensity}
+                      </span>
+                      <select
+                        aria-label={`${intensity} shake action`}
+                        value={shakeSettings.actions[intensity]}
+                        onChange={(e) =>
+                          onChangeShakeSettings({
+                            ...shakeSettings,
+                            actions: {
+                              ...shakeSettings.actions,
+                              [intensity]: e.target.value as ShakeAction,
+                            },
+                          })
+                        }
+                        className="w-full px-1.5 py-1 text-[11px] bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:border-teal-400 cursor-pointer"
+                      >
+                        <option value="ignore">Ignore</option>
+                        <option value="status">Notify only</option>
+                        <option value="share_gps">Share GPS</option>
+                        <option value="sos">Send SOS</option>
+                      </select>
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
           )}
         </div>
 
         {/* Bottom: 4-Step Live Verification Strip */}
-        <div className="border-t border-slate-800/80">
-          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 bg-slate-950/50 border-b border-slate-800/80">
+        <div className="border-t border-teal-100">
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-teal-100 bg-teal-100/70 border-b border-teal-200">
             {HUMAN_STEPS.map((item) => {
               const isCompleted =
                 phaseState === 'alert_sent'
@@ -433,16 +572,16 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                 <div
                   key={item.step}
                   className={`px-3.5 py-2.5 flex items-center justify-between gap-1 ${
-                    isActive ? 'bg-sky-500/10 border-b-2 border-b-sky-400' : ''
+                    isActive ? 'bg-teal-500/10 border-b-2 border-b-teal-400' : ''
                   }`}
                 >
                   <span
                     className={`text-[11px] font-semibold truncate ${
                       isActive
-                        ? 'text-sky-300'
+                        ? 'text-teal-700'
                         : isCompleted
                           ? 'text-emerald-400'
-                          : 'text-slate-400'
+                          : 'text-slate-500'
                     }`}
                   >
                     {item.title}
@@ -456,7 +595,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           </div>
 
           <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-medium text-slate-200">
+            <div className="text-xs font-medium text-slate-700">
               {phaseState === 'checking' && currentStep === 3
                 ? `Silent verification (${remainingSeconds}s) — alerting contacts automatically`
                 : phaseState === 'alert_sent' && !isConnected
@@ -470,7 +609,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   <button
                     type="button"
                     onClick={onImOkayCancel}
-                    className="px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900 border border-slate-700 rounded-lg hover:bg-slate-800 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-900 border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer"
                   >
                     I&apos;m Okay
                   </button>
@@ -483,7 +622,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   </button>
                 </>
               ) : (
-                <span className="text-[11px] text-slate-400 tabular-nums">
+                <span className="text-[11px] text-slate-500 tabular-nums">
                   {silentMode ? 'Silent' : 'Standard'} · Blocked: {falseAlarmClearedCount}
                 </span>
               )}

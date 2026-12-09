@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { LogIn, LogOut, RotateCcw } from 'lucide-react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { RotateCcw } from 'lucide-react';
 import { CenterActionStage } from './components/CenterActionStage';
 import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
-import { LoginView } from './components/LoginView';
 import { RightOutputFeed } from './components/RightOutputFeed';
 import {
   createCustomPersonProfile,
@@ -35,6 +34,8 @@ import {
   SavedAlertRecord,
   ScenarioId,
   SensorTelemetry,
+  ShakeEvent,
+  ShakeSettings,
 } from './types/seds';
 import {
   ActiveAudioRecorder,
@@ -62,6 +63,12 @@ import {
   stepAlertRelay,
 } from './utils/meshStorage';
 import { MeshInboundMessage, RealtimeMeshClient } from './utils/realtimeMesh';
+import {
+  loadShakeSettings,
+  requestMotionPermission,
+  requiresMotionPermission,
+  saveShakeSettings,
+} from './utils/shakeDetection';
 
 function createAlertId(): string {
   return `ALERT-${Math.floor(1000 + Math.random() * 9000)}-${Date.now().toString(36).slice(-4)}`;
@@ -76,12 +83,15 @@ const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
   liveImpactG: null,
   liveTiltDeg: null,
   lastSensorUpdate: null,
+  shakeEnabled: true,
+  shakePermission: 'unknown',
+  lastShakeIntensity: null,
+  lastShakeScore: null,
+  motionFallbackNote: undefined,
 };
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [localGuestMode, setLocalGuestMode] = useState(false);
 
   const [profiles, setProfiles] = useState<PersonProfile[]>(() =>
     loadProtectedProfiles(),
@@ -111,6 +121,15 @@ export default function App() {
   const [liveLocation, setLiveLocation] = useState<LiveLocation | null>(null);
   const [isFetchingGps, setIsFetchingGps] = useState<boolean>(false);
   const [liveSensors, setLiveSensors] = useState<LiveSensorFeed>(DEFAULT_SENSOR_FEED);
+  const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
+    loadShakeSettings(),
+  );
+  const shakeSettingsRef = useRef(shakeSettings);
+  shakeSettingsRef.current = shakeSettings;
+
+  const motionTriggerCooldownRef = useRef<number>(0);
+  const guardStartingRef = useRef<boolean>(false);
+  const shareGpsActionRef = useRef<() => void>(() => {});
 
   const [autoRecordAudio, setAutoRecordAudio] = useState<boolean>(true);
   const [isRecordingNow, setIsRecordingNow] = useState<boolean>(false);
@@ -159,6 +178,7 @@ export default function App() {
   const stopLiveGuardSensors = useCallback(() => {
     guardCleanupRef.current.forEach((fn) => fn());
     guardCleanupRef.current = [];
+    motionTriggerCooldownRef.current = 0;
     setLiveSensors(DEFAULT_SENSOR_FEED);
   }, []);
 
@@ -189,6 +209,18 @@ export default function App() {
   useEffect(() => {
     saveBooleanPref(SILENT_MODE_STORAGE_KEY, silentMode);
   }, [silentMode]);
+
+  useEffect(() => {
+    saveShakeSettings(shakeSettings);
+  }, [shakeSettings]);
+
+  useEffect(() => {
+    setLiveSensors((prev) =>
+      prev.isArmed
+        ? { ...prev, shakeEnabled: shakeSettings.enabled }
+        : prev,
+    );
+  }, [shakeSettings.enabled]);
 
   const latestRef = useRef({
     currentUser,
@@ -221,34 +253,30 @@ export default function App() {
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
-      setAuthReady(true);
 
-      if (user) {
-        setLocalGuestMode(false);
-        if (user.emailVerified) {
-          try {
-            await ensureUserAccountDoc(user);
-            const cloudPeople = await loadProtectedPeopleFromCloud(user.uid);
-            if (cloudPeople.length > 0) {
-              setProfiles((prev) => {
-                const byId = new Map<string, PersonProfile>();
-                prev.forEach((p) => byId.set(p.id, p));
-                cloudPeople.forEach((p) => byId.set(p.id, p));
-                return Array.from(byId.values());
+      if (user?.emailVerified) {
+        try {
+          await ensureUserAccountDoc(user);
+          const cloudPeople = await loadProtectedPeopleFromCloud(user.uid);
+          if (cloudPeople.length > 0) {
+            setProfiles((prev) => {
+              const byId = new Map<string, PersonProfile>();
+              prev.forEach((p) => byId.set(p.id, p));
+              cloudPeople.forEach((p) => byId.set(p.id, p));
+              return Array.from(byId.values());
+            });
+            setContactsByProfile((prev) => {
+              const next = { ...prev };
+              cloudPeople.forEach((p) => {
+                if (p.defaultContacts.length > 0) {
+                  next[p.id] = p.defaultContacts;
+                }
               });
-              setContactsByProfile((prev) => {
-                const next = { ...prev };
-                cloudPeople.forEach((p) => {
-                  if (p.defaultContacts.length > 0) {
-                    next[p.id] = p.defaultContacts;
-                  }
-                });
-                return next;
-              });
-            }
-          } catch (err) {
-            console.warn('Cloud profile sync deferred — using local cache:', err);
+              return next;
+            });
           }
+        } catch (err) {
+          console.warn('Cloud profile sync deferred — using local cache:', err);
         }
       }
     });
@@ -256,9 +284,9 @@ export default function App() {
     return unsubscribeAuth;
   }, []);
 
-  // Firestore Live Alerts Subscription (gated on authReady + verified currentUser)
+  // Firestore Live Alerts Subscription (only when a verified account is available)
   useEffect(() => {
-    if (!authReady || !currentUser?.uid || !currentUser.emailVerified) return;
+    if (!currentUser?.uid || !currentUser.emailVerified) return;
     const unsubscribeAlerts = subscribeAlertsFromCloud(
       currentUser.uid,
       (cloudAlerts) => {
@@ -284,17 +312,23 @@ export default function App() {
       },
     );
     return unsubscribeAlerts;
-  }, [authReady, currentUser?.uid]);
+  }, [currentUser?.uid, currentUser?.emailVerified]);
 
-  // Auto-start continuous background Live Guard watching when dashboard is active
+  // Auto-start continuous background Live Guard watching when dashboard is active.
+  // Browsers that require a motion-permission gesture (iOS Safari) wait for the
+  // user to tap Start Real-Time Guard once.
   useEffect(() => {
-    if (authReady && (currentUser || localGuestMode)) {
-      if (!liveSensors.isArmed) {
-        handleToggleLiveGuard();
+    if (!liveSensors.isArmed) {
+      if (requiresMotionPermission()) {
+        setStatusMessage(
+          'Tap "Start Real-Time Guard" once to allow motion sensors and enable shake detection.',
+        );
+      } else {
+        void startLiveGuard({ userGesture: false });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, currentUser, localGuestMode]);
+  }, []);
 
   // Real-time WebSocket mesh sync
   useEffect(() => {
@@ -734,84 +768,13 @@ export default function App() {
     [clearScheduledTimers, finalizeAlert],
   );
 
-  const handleToggleLiveGuard = () => {
-    if (liveSensors.isArmed) {
-      stopLiveGuardSensors();
-      setStatusMessage('Real-time Live Guard paused.');
-      return;
-    }
-
-    const cleanups: Array<() => void> = [];
-    setLiveSensors({
-      ...DEFAULT_SENSOR_FEED,
-      isArmed: true,
-      gpsActive: true,
-    });
-    setStatusMessage(`Live Guard protecting ${activeProfile.shortName} in real time.`);
-
-    const stopGps = watchLiveLocation(
-      activeProfile.defaultTelemetry.locationLabel,
-      (loc) => {
-        setLiveLocation(loc);
-        setLiveSensors((prev) => ({
-          ...prev,
-          gpsActive: true,
-          lastSensorUpdate: new Date().toISOString(),
-        }));
-      },
-      () => {
-        setLiveSensors((prev) => ({ ...prev, gpsActive: false }));
-      },
-    );
-    cleanups.push(stopGps);
-
-    const stopSound = startLiveSoundMonitor(
-      (pct) => {
-        setLiveSensors((prev) => ({
-          ...prev,
-          ambientSoundPct: pct,
-          lastSensorUpdate: new Date().toISOString(),
-        }));
-      },
-      (active) => {
-        setLiveSensors((prev) => ({ ...prev, micActive: active }));
-      },
-    );
-    cleanups.push(stopSound);
-
-    const stopMotion = startLiveMotionMonitor({
-      onMotion: (impactG) => {
-        setLiveSensors((prev) => ({
-          ...prev,
-          liveImpactG: impactG,
-          lastSensorUpdate: new Date().toISOString(),
-        }));
-        if (impactG >= 3.2 && latestRef.current.phaseState === 'idle') {
-          const prof = latestRef.current.activeProfile;
-          beginLiveDetectionPipeline({
-            profileId: prof.id,
-            scenarioId: 'live_sos',
-            scenarioTitle: 'Sudden Movement / Impact Detected',
-            telemetry: {
-              ...prof.defaultTelemetry,
-              impactG,
-            },
-            plainRiskReason: `Real-time motion sensor detected a sudden ${impactG.toFixed(1)}G impact.`,
-            silentMode: latestRef.current.silentMode,
-          });
-        }
-      },
-      onOrientation: (tiltDeg) => {
-        setLiveSensors((prev) => ({ ...prev, liveTiltDeg: tiltDeg }));
-      },
-      onSupportChange: (supported) => {
-        setLiveSensors((prev) => ({ ...prev, motionSupported: supported }));
-      },
-    });
-    cleanups.push(stopMotion);
-
-    guardCleanupRef.current = cleanups;
-  };
+  const consumeMotionActionSlot = useCallback((): boolean => {
+    const now = Date.now();
+    if (latestRef.current.phaseState !== 'idle') return false;
+    if (now < motionTriggerCooldownRef.current) return false;
+    motionTriggerCooldownRef.current = now + 4000;
+    return true;
+  }, []);
 
   const handleShareGpsToContact = async (targetContact?: EmergencyContact) => {
     clearScheduledTimers();
@@ -905,6 +868,203 @@ export default function App() {
         );
       }
     }
+  };
+
+  shareGpsActionRef.current = () => {
+    void handleShareGpsToContact();
+  };
+
+  const handleShakeDetected = (event: ShakeEvent) => {
+    setLiveSensors((prev) => ({
+      ...prev,
+      lastShakeIntensity: event.intensity,
+      lastShakeScore: event.score,
+      lastSensorUpdate: new Date().toISOString(),
+    }));
+
+    const action = shakeSettingsRef.current.actions[event.intensity];
+    if (action === 'ignore') return;
+
+    if (action === 'status') {
+      if (latestRef.current.phaseState === 'idle') {
+        setStatusMessage(
+          `${event.intensity.charAt(0).toUpperCase()}${event.intensity.slice(1)} shake detected — monitoring only, no alert sent.`,
+        );
+      }
+      return;
+    }
+
+    if (!consumeMotionActionSlot()) return;
+
+    if (action === 'share_gps') {
+      setStatusMessage(
+        `${event.intensity.toUpperCase()} shake detected - sharing live GPS with contacts...`,
+      );
+      shareGpsActionRef.current();
+      return;
+    }
+
+    const prof = latestRef.current.activeProfile;
+    beginLiveDetectionPipeline({
+      profileId: prof.id,
+      scenarioId: 'live_sos',
+      scenarioTitle: `Shake Detected - ${event.intensity.toUpperCase()} Motion`,
+      telemetry: {
+        ...prof.defaultTelemetry,
+        impactG: Number(Math.max(event.peakImpactG, 3.2).toFixed(2)),
+        tiltAngleDeg: event.tiltDeg ?? prof.defaultTelemetry.tiltAngleDeg,
+      },
+      plainRiskReason: `Device motion sensors confirmed a ${event.intensity} shake (${event.peakAccelerationG.toFixed(2)}G linear, ${event.peakRotationDegPerSec}°/s rotation).`,
+      silentMode: latestRef.current.silentMode,
+    });
+  };
+
+  const handleSimulateShake = (intensity: 'light' | 'medium' | 'strong') => {
+    const preset = {
+      light: { score: 1.1, peakAccelerationG: 1.0, peakImpactG: 1.5, peakRotationDegPerSec: 110 },
+      medium: { score: 1.9, peakAccelerationG: 1.8, peakImpactG: 2.4, peakRotationDegPerSec: 220 },
+      strong: { score: 3.0, peakAccelerationG: 2.8, peakImpactG: 3.6, peakRotationDegPerSec: 340 },
+    }[intensity];
+    setStatusMessage(`Demo mode: simulating a ${intensity} shake...`);
+    handleShakeDetected({
+      intensity,
+      score: preset.score,
+      peakAccelerationG: preset.peakAccelerationG,
+      peakImpactG: preset.peakImpactG,
+      peakRotationDegPerSec: preset.peakRotationDegPerSec,
+      motionPeaks: 4,
+      tiltDeg: liveSensors.liveTiltDeg,
+      timestamp: Date.now(),
+    });
+  };
+
+  const startLiveGuard = async ({ userGesture }: { userGesture: boolean }) => {
+    if (guardStartingRef.current) return;
+    if (liveSensors.isArmed) return;
+
+    if (!userGesture && requiresMotionPermission()) {
+      setStatusMessage(
+        'Tap "Start Real-Time Guard" once to allow motion sensors and enable shake detection.',
+      );
+      return;
+    }
+
+    guardStartingRef.current = true;
+    try {
+      const permission = await requestMotionPermission();
+      const settings = shakeSettingsRef.current;
+      const profile = latestRef.current.activeProfile;
+
+      const cleanups: Array<() => void> = [];
+      setLiveSensors({
+        ...DEFAULT_SENSOR_FEED,
+        isArmed: true,
+        gpsActive: true,
+        shakeEnabled: settings.enabled,
+        shakePermission: permission.status,
+        motionSupported: permission.granted,
+        motionFallbackNote: permission.granted ? undefined : permission.reason,
+      });
+      setStatusMessage(
+        permission.granted
+          ? `Live Guard protecting ${profile.shortName} in real time.`
+          : `Live Guard protecting ${profile.shortName}. ${permission.reason ?? ''}`.trim(),
+      );
+
+      const stopGps = watchLiveLocation(
+        profile.defaultTelemetry.locationLabel,
+        (loc) => {
+          setLiveLocation(loc);
+          setLiveSensors((prev) => ({
+            ...prev,
+            gpsActive: true,
+            lastSensorUpdate: new Date().toISOString(),
+          }));
+        },
+        () => {
+          setLiveSensors((prev) => ({ ...prev, gpsActive: false }));
+        },
+      );
+      cleanups.push(stopGps);
+
+      const stopSound = startLiveSoundMonitor(
+        (pct) => {
+          setLiveSensors((prev) => ({
+            ...prev,
+            ambientSoundPct: pct,
+            lastSensorUpdate: new Date().toISOString(),
+          }));
+        },
+        (active) => {
+          setLiveSensors((prev) => ({ ...prev, micActive: active }));
+        },
+      );
+      cleanups.push(stopSound);
+
+      if (permission.granted) {
+        const stopMotion = startLiveMotionMonitor({
+          onMotion: (impactG) => {
+            setLiveSensors((prev) => ({
+              ...prev,
+              liveImpactG: impactG,
+              lastSensorUpdate: new Date().toISOString(),
+            }));
+            if (impactG >= 3.2 && consumeMotionActionSlot()) {
+              const prof = latestRef.current.activeProfile;
+              beginLiveDetectionPipeline({
+                profileId: prof.id,
+                scenarioId: 'live_sos',
+                scenarioTitle: 'Sudden Movement / Impact Detected',
+                telemetry: {
+                  ...prof.defaultTelemetry,
+                  impactG,
+                },
+                plainRiskReason: `Real-time motion sensor detected a sudden ${impactG.toFixed(1)}G impact.`,
+                silentMode: latestRef.current.silentMode,
+              });
+            }
+          },
+          onOrientation: (tiltDeg) => {
+            setLiveSensors((prev) => ({ ...prev, liveTiltDeg: tiltDeg }));
+          },
+          onSupportChange: (supported) => {
+            setLiveSensors((prev) => ({
+              ...prev,
+              motionSupported: supported,
+              motionFallbackNote: supported
+                ? undefined
+                : 'Motion sensors did not report any samples.',
+            }));
+          },
+          onShake: handleShakeDetected,
+          onUnavailable: (reason) => {
+            setLiveSensors((prev) => ({
+              ...prev,
+              motionSupported: false,
+              motionFallbackNote: reason,
+            }));
+            if (latestRef.current.phaseState === 'idle') {
+              setStatusMessage(`Shake detection unavailable — ${reason}`);
+            }
+          },
+          settings: () => shakeSettingsRef.current,
+        });
+        cleanups.push(stopMotion);
+      }
+
+      guardCleanupRef.current = cleanups;
+    } finally {
+      guardStartingRef.current = false;
+    }
+  };
+
+  const handleToggleLiveGuard = () => {
+    if (liveSensors.isArmed) {
+      stopLiveGuardSensors();
+      setStatusMessage('Real-time Live Guard paused.');
+      return;
+    }
+    void startLiveGuard({ userGesture: true });
   };
 
   const handleTriggerRealSosNow = () => {
@@ -1244,55 +1404,29 @@ export default function App() {
     bannerTone = 'delivered';
   }
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#0A1322] flex items-center justify-center p-6">
-        <div className="bg-[#111D30] border border-slate-800 rounded-2xl px-6 py-5 flex items-center gap-3.5 shadow-xl">
-          <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
-              alt="SEDS Logo"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <span className="text-sm font-medium text-slate-200">
-            Checking your safety console session...
-          </span>
-        </div>
-      </div>
-    );
-  }
 
-  if (!currentUser && !localGuestMode) {
-    return (
-      <LoginView
-        silentMode={silentMode}
-        onToggleSilentMode={() => setSilentMode((prev) => !prev)}
-        onContinueOffline={() => setLocalGuestMode(true)}
-      />
-    );
-  }
 
   return (
-    <div className="min-h-screen bg-[#0A1322] text-slate-100 flex flex-col relative">
-      {/* Subtle Top Atmospheric Ambient Glow */}
+    <div className="min-h-screen bg-[linear-gradient(180deg,#5eead4_0%,#99f6e4_16%,#ccfbf1_42%,#f1f5f9_100%)] text-slate-900 flex flex-col relative">
+      {/* Atmospheric ambient glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-80 opacity-60"
+        className="pointer-events-none fixed inset-0 -z-0"
         style={{
           background:
-            'radial-gradient(ellipse 75% 80% at 50% 0%, rgba(29, 98, 155, 0.22) 0%, rgba(10, 19, 34, 0) 100%)',
+            'radial-gradient(ellipse 60% 40% at 12% 0%, rgba(15,118,110, 0.42) 0%, rgba(15,118,110, 0) 68%), radial-gradient(ellipse 45% 35% at 88% 6%, rgba(20,184,166, 0.34) 0%, rgba(20,184,166, 0) 68%), radial-gradient(ellipse 40% 25% at 50% 100%, rgba(244, 63, 94, 0.12) 0%, rgba(14, 116, 144, 0) 75%)',
         }}
       />
 
       {/* Clean 3-Zone Top Bar */}
-      <header className="bg-[#0D1729]/90 backdrop-blur-md border-b border-slate-800/90 sticky top-0 z-30">
+      <header className="bg-gradient-to-r from-[#062f2f] via-[#075056] to-[#115e59] backdrop-blur-xl border-b border-teal-300/20 sticky top-0 z-30 shadow-[0_14px_34px_-18px_rgba(15,36,66,0.75)]">
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-teal-400/0 via-teal-300/90 to-emerald-300/0" aria-hidden="true" />
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <a
             href="#top"
             className="inline-flex items-center gap-3 text-lg font-bold tracking-wider whitespace-nowrap shrink-0"
           >
-            <div className="w-11 h-11 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-11 h-11 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-[0_0_0_1px_rgba(103,232,249,0.35),0_10px_24px_-8px_rgba(20,184,166,0.75)]">
               <img
                 src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
                 alt="SEDS Logo"
@@ -1301,13 +1435,16 @@ export default function App() {
             </div>
             <span>
               <span className="text-white">SE</span>
-              <span className="text-[#38BDF8]">DS</span>
+              <span className="text-teal-200">DS</span>
+            </span>
+            <span className="hidden sm:inline-flex ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-400/15 text-teal-50 border border-teal-300/25 tracking-normal">
+              Live Safety Console
             </span>
           </a>
 
           <nav
             aria-label="Workspace sections"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-400"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200/90"
           >
             <a
               href="#setup"
@@ -1336,37 +1473,18 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {currentUser ? (
-              <div className="flex items-center gap-2.5">
-                <span className="hidden sm:inline text-xs font-medium text-slate-300 max-w-[160px] truncate">
-                  {currentUser.displayName || currentUser.email}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void signOut(auth)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:bg-slate-800 hover:border-slate-600 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                  Sign Out
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setLocalGuestMode(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#2563EB] to-[#06B6D4] rounded-lg hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                Sign In
-              </button>
+            {currentUser?.emailVerified && (
+              <span className="hidden sm:inline text-xs font-medium text-teal-50/90 max-w-[200px] truncate">
+                Cloud sync: {currentUser.displayName || currentUser.email}
+              </span>
             )}
 
             <button
               type="button"
               onClick={handleResetDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900/80 border border-slate-700 rounded-lg hover:bg-slate-800 hover:border-slate-600 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5 text-teal-50" aria-hidden="true" />
               Reset Alerts
             </button>
           </div>
@@ -1423,6 +1541,9 @@ export default function App() {
               telemetry={telemetry}
               onChangeTelemetry={setTelemetry}
               onRunCustomSignal={handleRunCustomSignal}
+              onSimulateShake={handleSimulateShake}
+              shakeSettings={shakeSettings}
+              onChangeShakeSettings={setShakeSettings}
               currentStep={currentStep}
               phaseState={phaseState}
               statusMessage={statusMessage}
