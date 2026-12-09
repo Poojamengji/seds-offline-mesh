@@ -766,6 +766,10 @@ export default function App() {
               emailResult.voiceAttached ? ' + voice recording' : ''
             }.`,
           );
+        } else if (emailResult.status === 'no_email_contacts') {
+          setStatusMessage(
+            'Real-time alert sent in app. Add contact email to enable automatic email.',
+          );
         } else if (
           hasEmailContacts &&
           (emailResult.status === 'not_configured' || emailResult.status === 'failed')

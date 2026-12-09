@@ -27,6 +27,7 @@ export interface AddPersonInput {
   helpfulNote?: string;
   contactName: string;
   contactPhone: string;
+  contactEmail?: string;
   contactRelation?: string;
   silentMode: boolean;
 }
@@ -90,6 +91,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
   const [personNote, setPersonNote] = useState('');
   const [firstContactName, setFirstContactName] = useState('');
   const [firstContactPhone, setFirstContactPhone] = useState('');
+  const [firstContactEmail, setFirstContactEmail] = useState('');
   const [personSilentDefault, setPersonSilentDefault] = useState(true);
 
   const [showAddContact, setShowAddContact] = useState(false);
@@ -109,6 +111,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
       helpfulNote: personNote.trim(),
       contactName: firstContactName.trim(),
       contactPhone: firstContactPhone.trim(),
+      contactEmail: firstContactEmail.trim(),
       silentMode: personSilentDefault,
     });
     setPersonName('');
@@ -116,6 +119,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     setPersonNote('');
     setFirstContactName('');
     setFirstContactPhone('');
+    setFirstContactEmail('');
     setPersonSilentDefault(true);
     setShowAddPerson(false);
   };
@@ -203,6 +207,14 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 className="col-span-6 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
               />
             </div>
+            <input
+              type="email"
+              aria-label="Emergency contact email"
+              value={firstContactEmail}
+              onChange={(e) => setFirstContactEmail(e.target.value)}
+              placeholder="Contact email for automatic SOS (optional)"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
+            />
             <input
               type="text"
               aria-label="Helpful medical or access note"
@@ -555,3 +567,4 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     </aside>
   );
 };
+

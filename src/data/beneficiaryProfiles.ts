@@ -36,6 +36,7 @@ export function createCustomPersonProfile(input: {
   helpfulNote?: string;
   contactName: string;
   contactPhone: string;
+  contactEmail?: string;
   contactRelation?: string;
   silentMode: boolean;
 }): PersonProfile {
@@ -50,6 +51,7 @@ export function createCustomPersonProfile(input: {
     id: contactId,
     name: contactName,
     phone: contactPhone,
+    email: input.contactEmail?.trim() || undefined,
     relation: contactRelation,
   };
 
