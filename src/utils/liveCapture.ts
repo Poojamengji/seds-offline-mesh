@@ -30,6 +30,12 @@ export function buildWhatsAppLink(phone: string, text: string): string {
   return `${base}?text=${encodeURIComponent(text)}`;
 }
 
+export function buildEmailLink(email: string, text: string): string {
+  const cleanEmail = email.trim();
+  const subject = encodeURIComponent('URGENT: SEDS Emergency Alert & Live GPS');
+  return `mailto:${encodeURIComponent(cleanEmail)}?subject=${subject}&body=${encodeURIComponent(text)}`;
+}
+
 function getPositionOnce(
   options: PositionOptions,
 ): Promise<GeolocationPosition> {

@@ -95,6 +95,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
   const [showAddContact, setShowAddContact] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [relation, setRelation] = useState('');
 
   const handlePersonSubmit = (e: React.FormEvent) => {
@@ -125,10 +126,12 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     onAddContact({
       name: name.trim(),
       phone: phone.trim(),
+      email: email.trim(),
       relation: relation.trim() || 'Family / Friend',
     });
     setName('');
     setPhone('');
+    setEmail('');
     setRelation('');
     setShowAddContact(false);
   };
@@ -391,6 +394,14 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contact name (e.g. Sarah)"
+              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+            />
+            <input
+              type="email"
+              aria-label="Contact email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Contact email (optional)"
               className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
             />
             <div className="grid grid-cols-12 gap-2">

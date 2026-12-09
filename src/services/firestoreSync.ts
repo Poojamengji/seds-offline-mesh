@@ -60,6 +60,7 @@ function sanitizeContacts(list: EmergencyContact[]): EmergencyContact[] {
     id: safeId(c.id, `contact-${Date.now()}-${idx}`),
     name: clip(c.name, 80) || 'Contact',
     phone: clip(c.phone, 40),
+    email: clip(c.email, 200),
     relation: clip(c.relation, 60) || 'Family',
   }));
 }

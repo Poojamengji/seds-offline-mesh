@@ -231,8 +231,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
             <div className="relative rounded-2xl bg-[#162235]/88 backdrop-blur-xl border border-slate-700/80 shadow-[0_28px_70px_-15px_rgba(2,6,23,0.9)] p-7 sm:p-8 space-y-5">
               {/* Centered Brand Crest */}
-              <div className="text-center space-y-2.5">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-white/40 flex items-center justify-center overflow-hidden">
+              <div className="text-center space-y-3">
+                <div className="w-28 h-28 mx-auto rounded-3xl bg-white p-2 shadow-lg ring-1 ring-white/40 flex items-center justify-center overflow-hidden">
                   <img
                     src={LOGO_URL}
                     alt="SEDS Shield Logo"

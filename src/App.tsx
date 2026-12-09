@@ -286,6 +286,16 @@ export default function App() {
     return unsubscribeAlerts;
   }, [authReady, currentUser?.uid]);
 
+  // Auto-start continuous background Live Guard watching when dashboard is active
+  useEffect(() => {
+    if (authReady && (currentUser || localGuestMode)) {
+      if (!liveSensors.isArmed) {
+        handleToggleLiveGuard();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, currentUser, localGuestMode]);
+
   // Real-time WebSocket mesh sync
   useEffect(() => {
     const handleInbound = (msg: MeshInboundMessage) => {
@@ -710,26 +720,16 @@ export default function App() {
         scenarioRecorderRef.current = startAudioCapture(3500);
       }
 
-      pendingCheckRef.current = payload;
       setActiveScenarioId(payload.scenarioId);
-      setCurrentStep(3);
-      setRemainingSeconds(2);
-      setPhaseState('checking');
+      setCurrentStep(4);
+      setPhaseState('alert_sent');
       setStatusMessage(
         payload.silentMode
-          ? 'Silent verification + capturing live GPS & voice audio...'
-          : 'Waiting briefly + capturing live GPS & voice audio...',
+          ? 'Danger detected — automatically sending silent GPS & audio to contacts...'
+          : 'Danger detected — automatically sending live GPS & audio to contacts...',
       );
 
-      const t1 = window.setTimeout(() => setRemainingSeconds(1), 900);
-      const t2 = window.setTimeout(() => {
-        if (pendingCheckRef.current) {
-          const item = pendingCheckRef.current;
-          pendingCheckRef.current = null;
-          void finalizeAlert(item);
-        }
-      }, 1800);
-      timersRef.current = [t1, t2];
+      void finalizeAlert(payload);
     },
     [clearScheduledTimers, finalizeAlert],
   );
@@ -986,26 +986,16 @@ export default function App() {
       setSilentMode(scenario.forceSilentMode);
     }
 
-    setCurrentStep(1);
-    setPhaseState('checking');
-    setStatusMessage(`Sensing activity for ${targetProfile.shortName}...`);
-
-    const t1 = window.setTimeout(() => {
-      setCurrentStep(2);
-      setStatusMessage(
-        scenario.isFalseAlarm
-          ? 'Checking if normal movement continues...'
-          : scenario.plainRiskReason,
-      );
-    }, 500);
-
     if (scenario.isFalseAlarm) {
-      const t2 = window.setTimeout(() => {
+      setCurrentStep(2);
+      setPhaseState('checking');
+      setStatusMessage('Checking if normal movement continues...');
+      const t = window.setTimeout(() => {
         setPhaseState('false_alarm_cleared');
         setFalseAlarmClearedCount((c) => c + 1);
         setStatusMessage('Just a harmless bump — no alert sent.');
-      }, 1250);
-      timersRef.current = [t1, t2];
+      }, 1000);
+      timersRef.current = [t];
       return;
     }
 
@@ -1014,36 +1004,22 @@ export default function App() {
       scenarioRecorderRef.current = startAudioCapture(3500);
     }
 
-    const pendingPayload = {
+    setCurrentStep(4);
+    setPhaseState('alert_sent');
+    setStatusMessage(
+      nextSilent
+        ? `Danger detected for ${targetProfile.shortName} — automatically sending silent GPS & audio...`
+        : `Danger detected for ${targetProfile.shortName} — automatically sending live GPS & audio...`,
+    );
+
+    void finalizeAlert({
       profileId: targetProfile.id,
       scenarioId: scenario.id,
       scenarioTitle: scenario.title,
       telemetry: scenario.telemetry,
       plainRiskReason: scenario.plainRiskReason,
       silentMode: nextSilent,
-    };
-    pendingCheckRef.current = pendingPayload;
-
-    const t2 = window.setTimeout(() => {
-      setCurrentStep(3);
-      setRemainingSeconds(2);
-      setStatusMessage(
-        nextSilent
-          ? 'Discreet silent check + capturing location & audio...'
-          : 'Waiting briefly + capturing location & audio...',
-      );
-    }, 1050);
-
-    const t3 = window.setTimeout(() => setRemainingSeconds(1), 1850);
-    const t4 = window.setTimeout(() => {
-      if (pendingCheckRef.current) {
-        const payload = pendingCheckRef.current;
-        pendingCheckRef.current = null;
-        void finalizeAlert(payload);
-      }
-    }, 2650);
-
-    timersRef.current = [t1, t2, t3, t4];
+    });
   };
 
   const handleRunCustomSignal = () => {
@@ -1051,22 +1027,17 @@ export default function App() {
     stopScenarioRecorder();
     const risk = evaluatePlainRisk(telemetry);
     setActiveScenarioId('custom_check');
-    setCurrentStep(1);
-    setPhaseState('checking');
-    setStatusMessage(`Checking custom signal for ${activeProfile.shortName}...`);
-
-    const t1 = window.setTimeout(() => {
-      setCurrentStep(2);
-      setStatusMessage(risk.reason);
-    }, 500);
 
     if (risk.isLikelyHarmless) {
-      const t2 = window.setTimeout(() => {
+      setCurrentStep(2);
+      setPhaseState('checking');
+      setStatusMessage(risk.reason);
+      const t = window.setTimeout(() => {
         setPhaseState('false_alarm_cleared');
         setFalseAlarmClearedCount((c) => c + 1);
         setStatusMessage('Harmless bump — no alert sent.');
-      }, 1250);
-      timersRef.current = [t1, t2];
+      }, 1000);
+      timersRef.current = [t];
       return;
     }
 
@@ -1075,30 +1046,18 @@ export default function App() {
       scenarioRecorderRef.current = startAudioCapture(3500);
     }
 
-    const payload = {
+    setCurrentStep(4);
+    setPhaseState('alert_sent');
+    setStatusMessage('Custom signal flagged danger — automatically dispatching GPS & audio...');
+
+    void finalizeAlert({
       profileId: activeProfile.id,
-      scenarioId: 'custom_check' as const,
+      scenarioId: 'custom_check',
       scenarioTitle: 'Custom Safety Check',
       telemetry,
       plainRiskReason: risk.reason,
       silentMode,
-    };
-    pendingCheckRef.current = payload;
-
-    const t2 = window.setTimeout(() => {
-      setCurrentStep(3);
-      setRemainingSeconds(2);
-    }, 1050);
-    const t3 = window.setTimeout(() => setRemainingSeconds(1), 1850);
-    const t4 = window.setTimeout(() => {
-      if (pendingCheckRef.current) {
-        const item = pendingCheckRef.current;
-        pendingCheckRef.current = null;
-        void finalizeAlert(item);
-      }
-    }, 2650);
-
-    timersRef.current = [t1, t2, t3, t4];
+    });
   };
 
   const handleImOkayCancel = () => {
@@ -1331,9 +1290,9 @@ export default function App() {
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-wider whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-3 text-lg font-bold tracking-wider whitespace-nowrap shrink-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-11 h-11 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm">
               <img
                 src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
                 alt="SEDS Logo"

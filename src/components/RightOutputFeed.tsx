@@ -7,6 +7,7 @@ import {
   Copy,
   ExternalLink,
   EyeOff,
+  Mail,
   MapPin,
   MessageSquare,
   Mic,
@@ -22,6 +23,7 @@ import {
   SavedAlertRecord,
 } from '../types/seds';
 import {
+  buildEmailLink,
   buildGoogleMapsLink,
   buildSmsLink,
   buildWhatsAppLink,
@@ -266,6 +268,13 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={buildEmailLink(c.email || `${c.name.toLowerCase().replace(/\s+/g, '')}@example.com`, shareText)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-300 bg-sky-500/15 border border-sky-500/35 rounded-md hover:bg-sky-500/25"
+                              >
+                                <Mail className="w-3 h-3" aria-hidden="true" />
+                                Email
+                              </a>
                               <a
                                 href={buildSmsLink(c.phone, shareText)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-200 bg-slate-900 border border-slate-700 rounded-md hover:border-slate-500"
