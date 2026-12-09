@@ -62,6 +62,7 @@ import {
   stepAlertRelay,
 } from './utils/meshStorage';
 import { MeshInboundMessage, RealtimeMeshClient } from './utils/realtimeMesh';
+import { sendSosEmailAlert } from './services/sosEmail';
 import {
   loadShakeSettings,
   requestMotionPermission,
@@ -752,6 +753,24 @@ export default function App() {
             (err) => console.warn('Cloud alert sync deferred:', err),
           );
         }
+
+        const emailResult = await sendSosEmailAlert(completedRecord);
+        const hasEmailContacts = contacts.some((c) => Boolean(c.email?.trim()));
+        if (emailResult.status === 'sent') {
+          setStatusMessage(
+            `Automatic email sent to ${emailResult.recipients} contact(s) with live GPS${
+              emailResult.voiceAttached ? ' + voice recording' : ''
+            }.`,
+          );
+        } else if (
+          hasEmailContacts &&
+          (emailResult.status === 'not_configured' || emailResult.status === 'failed')
+        ) {
+          console.warn('Automatic SOS email failed:', emailResult.message);
+          setStatusMessage(
+            `Real-time alert sent in app, but automatic email failed: ${emailResult.message}`,
+          );
+        }
       }
     },
     [],
@@ -1251,6 +1270,15 @@ export default function App() {
           saveAlertToCloud(latestRef.current.currentUser.uid, syncedAlert).catch(
             (err) => console.warn('Cloud offline alert sync deferred:', err),
           );
+        }
+
+        const emailResult = await sendSosEmailAlert(syncedAlert);
+        if (
+          (emailResult.status === 'failed' ||
+            emailResult.status === 'not_configured') &&
+          syncedAlert.contactsNotified.some((c) => Boolean(c.email?.trim()))
+        ) {
+          console.warn('Automatic SOS email deferred/failed:', emailResult.message);
         }
       });
     }

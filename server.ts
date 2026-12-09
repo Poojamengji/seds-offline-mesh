@@ -1,4 +1,4 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -101,6 +101,59 @@ function persistServerState(state: PersistedServerState): void {
   }
 }
 
+interface SosEmailRequestBody {
+  recipients?: string[];
+  alert?: ServerAlertRecord;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function validEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function voiceAttachment(audioClip: Record<string, unknown> | undefined): {
+  filename: string;
+  content: string;
+  content_type: string;
+} | null {
+  const dataUrl = typeof audioClip?.dataUrl === 'string' ? audioClip.dataUrl : '';
+  const match = dataUrl.match(/^data:([^;,]+)(;base64)?,(.*)$/);
+  if (!match) return null;
+
+  const mimeType = match[1] || String(audioClip?.mimeType ?? 'audio/webm');
+  const payload = match[3];
+  let content: string;
+
+  try {
+    content = match[2]
+      ? payload
+      : Buffer.from(decodeURIComponent(payload)).toString('base64');
+  } catch {
+    return null;
+  }
+
+  const extension = mimeType.includes('mp4')
+    ? 'mp4'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('mpeg') || mimeType.includes('mp3')
+        ? 'mp3'
+        : 'webm';
+
+  return {
+    filename: `seds-voice-recording.${extension}`,
+    content,
+    content_type: mimeType,
+  };
+}
 interface SummaryRequestBody {
   incident?: {
     id: string;
@@ -139,6 +192,113 @@ async function startServer() {
     res.json({ ok: true, hasServerKey: Boolean(process.env.GEMINI_API_KEY) });
   });
 
+  app.post('/api/sos-email', async (req, res) => {
+    const body = req.body as SosEmailRequestBody | undefined;
+    const alert = body?.alert;
+    const recipients = Array.isArray(body?.recipients)
+      ? body.recipients
+          .map((email) => (typeof email === 'string' ? email.trim() : ''))
+          .filter(validEmail)
+      : [];
+
+    if (!alert || recipients.length === 0) {
+      res.status(400).json({ error: 'Missing alert or valid email recipients.' });
+      return;
+    }
+
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.RESEND_FROM?.trim();
+    if (!apiKey || !from) {
+      res.status(503).json({
+        error:
+          'Automatic email is not configured. Set RESEND_API_KEY and RESEND_FROM in server environment.',
+        emailNotConfigured: true,
+      });
+      return;
+    }
+
+    const liveLocation = alert.liveLocation ?? {};
+    const lat = Number(liveLocation.lat);
+    const lng = Number(liveLocation.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      res.status(400).json({ error: 'Alert does not contain real GPS coordinates.' });
+      return;
+    }
+
+    const mapUrl = `https://maps.google.com/?q=${lat},${lng}`;
+    const profileName = String(alert.profileName ?? 'Protected person');
+    const scenarioTitle = String(alert.scenarioTitle ?? 'Real-time SOS');
+    const locationLabel = String(liveLocation.label ?? 'Live GPS');
+    const accuracyM = Number(liveLocation.accuracyM);
+    const accuracyNote = Number.isFinite(accuracyM)
+      ? ` (accuracy ~${Math.round(accuracyM)}m)`
+      : '';
+    const whatHappened =
+      typeof alert.summary?.whatHappened === 'string'
+        ? alert.summary.whatHappened
+        : String(alert.plainRiskReason ?? 'Real-time emergency triggered.');
+    const createdAt = String(alert.createdAt ?? new Date().toISOString());
+    const voice = voiceAttachment(alert.audioClip);
+    const voiceNote = voice ? 'A voice recording is attached.' : 'No voice recording was captured.';
+
+    const subject = `SOS - ${profileName} - ${scenarioTitle}`;
+    const text = [
+      `SOS - ${profileName}`,
+      scenarioTitle,
+      `Time: ${createdAt}`,
+      `What happened: ${whatHappened}`,
+      `Location: ${locationLabel}${accuracyNote}`,
+      `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`,
+      `Google Maps: ${mapUrl}`,
+      voiceNote,
+    ].join('\n');
+
+    const html = `
+      <h1>SOS - ${escapeHtml(profileName)}</h1>
+      <p><strong>${escapeHtml(scenarioTitle)}</strong></p>
+      <p><strong>Time:</strong> ${escapeHtml(createdAt)}</p>
+      <p><strong>What happened:</strong> ${escapeHtml(whatHappened)}</p>
+      <p><strong>Location:</strong> ${escapeHtml(locationLabel)}${escapeHtml(accuracyNote)}</p>
+      <p><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
+      <p><a href="${mapUrl}">Open live GPS map</a></p>
+      <p>${escapeHtml(voiceNote)}</p>
+    `;
+
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: recipients,
+          subject,
+          text,
+          html,
+          attachments: voice ? [voice] : [],
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          `Email provider rejected request (${response.status}): ${errorText.slice(0, 300)}`,
+        );
+      }
+
+      res.json({
+        ok: true,
+        recipients: recipients.length,
+        voiceAttached: Boolean(voice),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Automatic email failed';
+      console.warn('SOS email failed:', message);
+      res.status(502).json({ error: message });
+    }
+  });
   app.post('/api/incident-summary', async (req, res) => {
     const body = req.body as SummaryRequestBody | undefined;
     if (!body?.incident || !body?.profile) {
@@ -174,7 +334,7 @@ async function startServer() {
         `Helpful Personal / Access Note: ${profile.helpfulNote}`,
         `Situation Detected: ${incident.scenarioTitle}`,
         `Observed Signs: ${incident.plainRiskReason} (Impact ${incident.telemetry.impactG}G, Heart Rate ${incident.telemetry.heartRateBpm} BPM, Stillness ${incident.telemetry.inactivitySeconds}s)`,
-        `Where They Are: ${incident.telemetry.locationLabel} — ${incident.telemetry.areaNote}`,
+        `Where They Are: ${incident.telemetry.locationLabel} â€” ${incident.telemetry.areaNote}`,
         `Alert Mode: ${incident.silentMode ? 'Silent Mode (discreet, no sound or flash)' : 'Standard Alert'}`,
         `Delivery Status: ${incident.deliveryStatus} via ${incident.hopPath.join(' -> ')}`,
       ].join('\n');
