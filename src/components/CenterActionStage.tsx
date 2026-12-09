@@ -481,7 +481,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   <button
                     type="button"
                     onClick={onImOkayCancel}
-                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-900 border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer"
                   >
                     I&apos;m Okay
                   </button>

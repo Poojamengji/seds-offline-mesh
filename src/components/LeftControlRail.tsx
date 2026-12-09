@@ -173,7 +173,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
               placeholder="Name"
-              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
             <input
               type="text"
@@ -181,7 +181,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personSituation}
               onChange={(e) => setPersonSituation(e.target.value)}
               placeholder="Situation"
-              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
             <div className="grid grid-cols-12 gap-2">
               <input
@@ -191,7 +191,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={firstContactName}
                 onChange={(e) => setFirstContactName(e.target.value)}
                 placeholder="Contact name"
-                className="col-span-6 px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                className="col-span-6 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
               />
               <input
                 type="tel"
@@ -200,7 +200,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={firstContactPhone}
                 onChange={(e) => setFirstContactPhone(e.target.value)}
                 placeholder="Phone"
-                className="col-span-6 px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                className="col-span-6 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
               />
             </div>
             <input
@@ -209,7 +209,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={personNote}
               onChange={(e) => setPersonNote(e.target.value)}
               placeholder="Helpful note (optional)"
-              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input
@@ -394,7 +394,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contact name"
-              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
             <input
               type="email"
@@ -402,7 +402,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Contact email (optional)"
-              className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
             <div className="grid grid-cols-12 gap-2">
               <input
@@ -412,7 +412,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Phone number"
-                className="col-span-7 px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                className="col-span-7 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
               />
               <input
                 type="text"
@@ -420,7 +420,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                 value={relation}
                 onChange={(e) => setRelation(e.target.value)}
                 placeholder="Relation"
-                className="col-span-5 px-2.5 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                className="col-span-5 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
               />
             </div>
             <button
