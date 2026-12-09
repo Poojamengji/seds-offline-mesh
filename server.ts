@@ -231,6 +231,30 @@ async function startServer() {
         });
         return;
       }
+    } else if (emailProvider === 'brevo') {
+      // Brevo free tier. No verified domain required; verify your sender email
+      // in Brevo. SMTP login + SMTP key come from Brevo SMTP & API settings.
+      gmailUser =
+        process.env.BREVO_SMTP_USER?.trim() ??
+        process.env.BREVO_SMTP_LOGIN?.trim() ??
+        process.env.SMTP_LOGIN?.trim() ??
+        '';
+      gmailAppPassword =
+        process.env.BREVO_SMTP_KEY?.trim() ??
+        process.env.BREVO_SMTP_PASSWORD?.trim() ??
+        process.env.BREVO_SMTP_API_KEY?.trim() ??
+        process.env.SMTP_KEY?.trim() ??
+        '';
+      from = process.env.BREVO_FROM?.trim() ?? process.env.SMTP_FROM?.trim() ?? '';
+
+      if (!gmailUser || !gmailAppPassword || !from) {
+        res.status(503).json({
+          error:
+            'Brevo email is not configured. Set EMAIL_PROVIDER=brevo, BREVO_SMTP_USER, BREVO_SMTP_KEY, BREVO_FROM. Verify BREVO_FROM sender in Brevo; no paid domain required.',
+          emailNotConfigured: true,
+        });
+        return;
+      }
     } else {
       apiKey = process.env.RESEND_API_KEY?.trim() ?? '';
       from = process.env.RESEND_FROM?.trim() ?? '';
@@ -292,15 +316,28 @@ async function startServer() {
     `;
 
     try {
-      if (emailProvider === 'gmail') {
+      if (emailProvider === 'gmail' || emailProvider === 'brevo') {
         const nodemailer = await import('nodemailer');
-        const transporter = nodemailer.default.createTransport({
-          service: 'gmail',
-          auth: { user: gmailUser, pass: gmailAppPassword },
-          connectionTimeout: 10000,
-          greetingTimeout: 10000,
-          socketTimeout: 20000,
-        });
+        const isBrevo = emailProvider === 'brevo';
+        const transporter = nodemailer.default.createTransport(
+          isBrevo
+            ? {
+                host: process.env.BREVO_SMTP_HOST?.trim() || 'smtp-relay.brevo.com',
+                port: Number(process.env.BREVO_SMTP_PORT ?? 587) || 587,
+                secure: false,
+                auth: { user: gmailUser, pass: gmailAppPassword },
+                connectionTimeout: 10000,
+                greetingTimeout: 10000,
+                socketTimeout: 20000,
+              }
+            : {
+                service: 'gmail',
+                auth: { user: gmailUser, pass: gmailAppPassword },
+                connectionTimeout: 10000,
+                greetingTimeout: 10000,
+                socketTimeout: 20000,
+              },
+        );
 
         await transporter.sendMail({
           from,
@@ -323,7 +360,7 @@ async function startServer() {
           ok: true,
           recipients: recipients.length,
           voiceAttached: Boolean(voice),
-          provider: 'gmail',
+          provider: emailProvider,
         });
         return;
       }
@@ -668,3 +705,5 @@ async function startServer() {
 }
 
 startServer();
+
+
