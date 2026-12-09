@@ -125,35 +125,43 @@ function voiceAttachment(audioClip: Record<string, unknown> | undefined): {
   content_type: string;
 } | null {
   const dataUrl = typeof audioClip?.dataUrl === 'string' ? audioClip.dataUrl : '';
-  const match = dataUrl.match(/^data:([^;,]+)(;base64)?,(.*)$/);
-  if (!match) return null;
+  if (!dataUrl.startsWith('data:')) return null;
 
-  const mimeType = match[1] || String(audioClip?.mimeType ?? 'audio/webm');
-  const payload = match[3];
+  const commaIndex = dataUrl.indexOf(',');
+  if (commaIndex < 0) return null;
+
+  const header = dataUrl.slice(5, commaIndex);
+  const payload = dataUrl.slice(commaIndex + 1);
+  const parts = header.split(';').map((part) => part.trim()).filter(Boolean);
+  const mimeType =
+    parts.shift()?.trim() || String(audioClip?.mimeType ?? 'audio/webm');
+  const isBase64 = parts.some((part) => part.toLowerCase() === 'base64');
   let content: string;
 
   try {
-    content = match[2]
+    content = isBase64
       ? payload
       : Buffer.from(decodeURIComponent(payload)).toString('base64');
   } catch {
     return null;
   }
 
-  const extension = mimeType.includes('mp4')
+  const normalizedMimeType = mimeType.split(';')[0].trim().toLowerCase();
+  const extension = normalizedMimeType.includes('mp4')
     ? 'mp4'
-    : mimeType.includes('ogg')
+    : normalizedMimeType.includes('ogg')
       ? 'ogg'
-      : mimeType.includes('mpeg') || mimeType.includes('mp3')
+      : normalizedMimeType.includes('mpeg') || normalizedMimeType.includes('mp3')
         ? 'mp3'
         : 'webm';
 
   return {
     filename: `seds-voice-recording.${extension}`,
     content,
-    content_type: mimeType,
+    content_type: normalizedMimeType || 'audio/webm',
   };
 }
+
 interface SummaryRequestBody {
   incident?: {
     id: string;
@@ -705,5 +713,6 @@ async function startServer() {
 }
 
 startServer();
+
 
 
