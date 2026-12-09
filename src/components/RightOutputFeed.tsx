@@ -268,13 +268,15 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <a
-                                href={buildEmailLink(c.email || `${c.name.toLowerCase().replace(/\s+/g, '')}@example.com`, shareText)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-teal-500/15 border border-teal-500/35 rounded-md hover:bg-teal-500/25"
-                              >
-                                <Mail className="w-3 h-3" aria-hidden="true" />
-                                Email
-                              </a>
+                              {c.email ? (
+                                <a
+                                  href={buildEmailLink(c.email, shareText)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-teal-500/15 border border-teal-500/35 rounded-md hover:bg-teal-500/25"
+                                >
+                                  <Mail className="w-3 h-3" aria-hidden="true" />
+                                  Email
+                                </a>
+                              ) : null}
                               <a
                                 href={buildSmsLink(c.phone, shareText)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-900 border border-slate-300 rounded-md hover:border-slate-500"
@@ -303,9 +305,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-900">
                       <span className="inline-flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-                        {activeAlert.liveLocation.source === 'live_gps'
-                          ? 'Live Device GPS'
-                          : 'Area Estimate GPS'}
+                        {'Live Device GPS'}
                       </span>
                       <a
                         href={mapUrl}

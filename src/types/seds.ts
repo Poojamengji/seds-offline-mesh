@@ -35,7 +35,7 @@ export interface LiveLocation {
   lat: number;
   lng: number;
   accuracyM?: number;
-  source: 'live_gps' | 'area_estimate';
+  source: 'live_gps';
   label: string;
   updatedAt: string;
   statusNote?: string;
@@ -67,7 +67,6 @@ export interface PersonProfile {
   helpfulNote: string;
   emergencyContact: string;
   defaultContacts: EmergencyContact[];
-  defaultCoordinates: { lat: number; lng: number };
   defaultSilentMode: boolean;
   defaultTelemetry: SensorTelemetry;
   isCustom?: boolean;

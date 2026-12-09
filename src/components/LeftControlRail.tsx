@@ -105,7 +105,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     }
     onAddProfile({
       name: personName.trim(),
-      situation: personSituation.trim() || 'Everyday Protection',
+      situation: personSituation.trim(),
       helpfulNote: personNote.trim(),
       contactName: firstContactName.trim(),
       contactPhone: firstContactPhone.trim(),
@@ -127,7 +127,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
       name: name.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      relation: relation.trim() || 'Family / Friend',
+      relation: relation.trim(),
     });
     setName('');
     setPhone('');
@@ -172,7 +172,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               aria-label="Person name"
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
-              placeholder="Name (e.g. Pooja or Dad)"
+              placeholder="Name"
               className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
             />
             <input
@@ -180,7 +180,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               aria-label="Situation or activity"
               value={personSituation}
               onChange={(e) => setPersonSituation(e.target.value)}
-              placeholder="Situation (e.g. Night Commute)"
+              placeholder="Situation"
               className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
             />
             <div className="grid grid-cols-12 gap-2">
@@ -393,7 +393,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               aria-label="Contact name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contact name (e.g. Sarah)"
+              placeholder="Contact name"
               className="w-full px-3 py-1.5 text-xs bg-slate-900 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
             />
             <input

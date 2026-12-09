@@ -1,4 +1,4 @@
-import { PERSON_PROFILE_LIST, PERSON_PROFILES } from '../data/beneficiaryProfiles';
+﻿import { EMPTY_PROFILE } from '../data/beneficiaryProfiles';
 import {
   EmergencyContact,
   PersonProfile,
@@ -14,18 +14,24 @@ export const SILENT_MODE_STORAGE_KEY = 'seds_silent_mode_v2';
 
 export type ContactsByProfile = Record<string, EmergencyContact[]>;
 
+const KNOWN_DUMMY_PROFILE_IDS = new Set(['mom_commuter', 'grandpa_home', 'ravi_warehouse']);
+const KNOWN_DUMMY_CONTACT_IDS = new Set(['mom-c1', 'grandpa-c1', 'ravi-c1']);
+const KNOWN_SYNTHETIC_SCENARIOS = new Set(['dropped_phone', 'grandpa_slip', 'feeling_unsafe', 'workplace_hazard', 'health_trouble']);
+
 export function loadProtectedProfiles(): PersonProfile[] {
-  if (typeof window === 'undefined') return [...PERSON_PROFILE_LIST];
+  if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
-    if (!raw) return [...PERSON_PROFILE_LIST];
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as PersonProfile[];
+    if (Array.isArray(parsed)) {
+      return (parsed as PersonProfile[]).filter(
+        (profile) => !KNOWN_DUMMY_PROFILE_IDS.has(profile.id),
+      );
     }
-    return [...PERSON_PROFILE_LIST];
+    return [];
   } catch {
-    return [...PERSON_PROFILE_LIST];
+    return [];
   }
 }
 
@@ -39,7 +45,7 @@ export function saveProtectedProfiles(profiles: PersonProfile[]): void {
 }
 
 export function getDefaultContactsMap(
-  profiles: PersonProfile[] = PERSON_PROFILE_LIST,
+  profiles: PersonProfile[] = [],
 ): ContactsByProfile {
   const map: ContactsByProfile = {};
   for (const profile of profiles) {
@@ -49,7 +55,7 @@ export function getDefaultContactsMap(
 }
 
 export function loadContactsByProfile(
-  profiles: PersonProfile[] = PERSON_PROFILE_LIST,
+  profiles: PersonProfile[] = [],
 ): ContactsByProfile {
   const defaults = getDefaultContactsMap(profiles);
   if (typeof window === 'undefined') return defaults;
@@ -61,17 +67,20 @@ export function loadContactsByProfile(
 
     for (const profile of profiles) {
       const savedList = parsed[profile.id];
+      const realSavedList = Array.isArray(savedList)
+        ? savedList.filter((c) => !KNOWN_DUMMY_CONTACT_IDS.has(c.id))
+        : [];
       merged[profile.id] =
-        Array.isArray(savedList) && savedList.length > 0
-          ? savedList
+        realSavedList.length > 0
+          ? realSavedList
           : profile.defaultContacts.length > 0
             ? [...profile.defaultContacts]
             : [];
     }
 
     for (const [id, list] of Object.entries(parsed)) {
-      if (!merged[id] && Array.isArray(list)) {
-        merged[id] = list;
+      if (!merged[id] && Array.isArray(list) && !KNOWN_DUMMY_PROFILE_IDS.has(id)) {
+        merged[id] = list.filter((c) => !KNOWN_DUMMY_CONTACT_IDS.has(c.id));
       }
     }
 
@@ -96,7 +105,11 @@ export function loadSavedAlerts(): SavedAlertRecord[] {
     const raw = window.localStorage.getItem(ALERTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedAlertRecord[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed as SavedAlertRecord[]).filter(
+          (alert) => !KNOWN_SYNTHETIC_SCENARIOS.has(alert.scenarioId),
+        )
+      : [];
   } catch {
     return [];
   }
@@ -195,10 +208,5 @@ export function resolveProfileFromList(
   profiles: PersonProfile[],
   id: string,
 ): PersonProfile {
-  return (
-    profiles.find((p) => p.id === id) ??
-    PERSON_PROFILES[id] ??
-    profiles[0] ??
-    PERSON_PROFILE_LIST[0]
-  );
+  return profiles.find((p) => p.id === id) ?? profiles[0] ?? EMPTY_PROFILE;
 }

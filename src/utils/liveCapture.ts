@@ -1,4 +1,4 @@
-import {
+﻿import {
   AudioClip,
   LiveLocation,
   SavedAlertRecord,
@@ -54,18 +54,14 @@ function getPositionOnce(
 
 export async function captureLiveLocation(
   fallbackLabel: string,
-  fallbackCoords: { lat: number; lng: number },
-): Promise<LiveLocation> {
+): Promise<LiveLocation | null> {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-    return {
-      lat: fallbackCoords.lat,
-      lng: fallbackCoords.lng,
-      source: 'area_estimate',
-      label: fallbackLabel,
-      updatedAt: new Date().toISOString(),
-      statusNote: 'Browser geolocation not supported — using profile area.',
-    };
+    return null;
   }
+
+  const locationLabel = fallbackLabel
+    ? `${fallbackLabel} (Live GPS)`
+    : 'Current Live GPS';
 
   try {
     const pos = await getPositionOnce({
@@ -78,50 +74,34 @@ export async function captureLiveLocation(
       lng: pos.coords.longitude,
       accuracyM: Math.round(pos.coords.accuracy),
       source: 'live_gps',
-      label: `${fallbackLabel} (Live GPS)`,
+      label: locationLabel,
       updatedAt: new Date().toISOString(),
       statusNote: `Live device GPS locked (±${Math.round(pos.coords.accuracy)}m).`,
     };
   } catch (err) {
     const geoErr = err as GeolocationPositionError | undefined;
-    // Retry with Wi-Fi/network triangulation when high-accuracy GPS isn't present (common on laptops)
-    if (geoErr?.code !== 1) {
-      try {
-        const pos = await getPositionOnce({
-          enableHighAccuracy: false,
-          timeout: 4500,
-          maximumAge: 60000,
-        });
-        return {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracyM: Math.round(pos.coords.accuracy),
-          source: 'live_gps',
-          label: `${fallbackLabel} (Live GPS)`,
-          updatedAt: new Date().toISOString(),
-          statusNote: `Live laptop location locked (±${Math.round(pos.coords.accuracy)}m).`,
-        };
-      } catch {
-        // Fall through to area fallback
-      }
+    if (geoErr?.code === 1) return null;
+
+    try {
+      const pos = await getPositionOnce({
+        enableHighAccuracy: false,
+        timeout: 4500,
+        maximumAge: 60000,
+      });
+      return {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracyM: Math.round(pos.coords.accuracy),
+        source: 'live_gps',
+        label: locationLabel,
+        updatedAt: new Date().toISOString(),
+        statusNote: `Live location locked (±${Math.round(pos.coords.accuracy)}m).`,
+      };
+    } catch {
+      return null;
     }
-
-    const reason =
-      geoErr?.code === 1
-        ? 'Location permission blocked in browser — allow Location to use exact device GPS.'
-        : 'Device GPS unavailable — using saved profile area coordinates.';
-
-    return {
-      lat: fallbackCoords.lat,
-      lng: fallbackCoords.lng,
-      source: 'area_estimate',
-      label: fallbackLabel,
-      updatedAt: new Date().toISOString(),
-      statusNote: reason,
-    };
   }
 }
-
 export function watchLiveLocation(
   label: string,
   onUpdate: (loc: LiveLocation) => void,

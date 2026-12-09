@@ -1,4 +1,4 @@
-import { User } from 'firebase/auth';
+﻿import { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -13,6 +13,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
+import { EMPTY_TELEMETRY } from '../data/beneficiaryProfiles';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   EmergencyContact,
@@ -58,10 +59,10 @@ function stripUndefined<T>(value: T): T {
 function sanitizeContacts(list: EmergencyContact[]): EmergencyContact[] {
   return list.slice(0, 10).map((c, idx) => ({
     id: safeId(c.id, `contact-${Date.now()}-${idx}`),
-    name: clip(c.name, 80) || 'Contact',
+    name: clip(c.name, 80),
     phone: clip(c.phone, 40),
     email: clip(c.email, 200),
-    relation: clip(c.relation, 60) || 'Family',
+    relation: clip(c.relation, 60),
   }));
 }
 
@@ -78,9 +79,8 @@ export async function ensureUserAccountDoc(user: User): Promise<void> {
   const ref = doc(db, 'users', user.uid);
   try {
     const snap = await getDoc(ref);
-    const displayName = clip(user.displayName || user.email || 'SEDS Protector', 120) || 'SEDS Protector';
-    const rawEmail = clip(user.email || 'user@example.com', 200);
-    const email = rawEmail.length >= 3 ? rawEmail : 'user@example.com';
+    const displayName = clip(user.displayName || user.email || '', 120);
+    const email = clip(user.email || '', 200);
 
     if (!snap.exists()) {
       await setDoc(ref, {
@@ -113,8 +113,8 @@ export async function loadProtectedPeopleFromCloud(
       const data = d.data() as Record<string, unknown>;
       return {
         id: String(data.id ?? d.id),
-        displayName: String(data.displayName ?? 'Protected Person'),
-        shortName: String(data.shortName ?? 'Person'),
+        displayName: String(data.displayName ?? ''),
+        shortName: String(data.shortName ?? ''),
         subtitle: String(data.subtitle ?? ''),
         avatarUrl: String(data.avatarUrl ?? ''),
         relationshipNote: String(data.relationshipNote ?? ''),
@@ -123,20 +123,11 @@ export async function loadProtectedPeopleFromCloud(
         defaultContacts: Array.isArray(data.defaultContacts)
           ? (data.defaultContacts as EmergencyContact[])
           : [],
-        defaultCoordinates:
-          (data.defaultCoordinates as { lat: number; lng: number }) ?? {
-            lat: 37.7749,
-            lng: -122.4194,
-          },
         defaultSilentMode: Boolean(data.defaultSilentMode),
-        defaultTelemetry: (data.defaultTelemetry as PersonProfile['defaultTelemetry']) ?? {
-          impactG: 1.0,
-          heartRateBpm: 75,
-          inactivitySeconds: 2,
-          tiltAngleDeg: 8,
-          locationLabel: 'Current Area',
-          areaNote: 'Active protection',
-        },
+        defaultTelemetry:
+          (data.defaultTelemetry as PersonProfile['defaultTelemetry']) ?? {
+            ...EMPTY_TELEMETRY,
+          },
         isCustom: data.isCustom !== undefined ? Boolean(data.isCustom) : true,
       };
     });
@@ -155,14 +146,16 @@ export async function saveProtectedPersonToCloud(
   const ref = doc(db, 'users', uid, 'protectedPeople', docId);
   const safeContacts = sanitizeContacts(contacts);
   const contactSummary = safeContacts
-    .map((c) => `${c.name} (${c.relation}) · ${c.phone}`)
+    .map((c) =>
+      [c.name, c.relation ? `(${c.relation})` : '', c.phone]
+        .filter(Boolean)
+        .join(' '),
+    )
     .join(', ');
 
-  const displayName = clip(profile.displayName, 140) || 'Protected Person';
-  const shortName = clip(profile.shortName, 60) || 'Person';
-  const safeCoords = stripUndefined(
-    profile.defaultCoordinates ?? { lat: 37.7749, lng: -122.4194 },
-  );
+  const displayName = clip(profile.displayName, 140);
+  const shortName = clip(profile.shortName, 60);
+
   const safeTelemetry = stripUndefined(profile.defaultTelemetry);
 
   try {
@@ -179,7 +172,6 @@ export async function saveProtectedPersonToCloud(
         helpfulNote: clip(profile.helpfulNote, 500),
         emergencyContact: clip(contactSummary || profile.emergencyContact, 200),
         defaultContacts: safeContacts,
-        defaultCoordinates: safeCoords,
         defaultSilentMode: Boolean(profile.defaultSilentMode),
         defaultTelemetry: safeTelemetry,
         isCustom: Boolean(profile.isCustom),
@@ -195,7 +187,6 @@ export async function saveProtectedPersonToCloud(
         helpfulNote: clip(profile.helpfulNote, 500),
         emergencyContact: clip(contactSummary || profile.emergencyContact, 200),
         defaultContacts: safeContacts,
-        defaultCoordinates: safeCoords,
         defaultSilentMode: Boolean(profile.defaultSilentMode),
         defaultTelemetry: safeTelemetry,
         updatedAt: serverTimestamp(),
@@ -292,7 +283,7 @@ export async function saveAlertToCloud(
         id: docId,
         ownerId: uid,
         profileId: profileDocId,
-        profileName: clip(alert.profileName, 140) || 'Protected Person',
+        profileName: clip(alert.profileName, 140),
         emergencyContact: clip(alert.emergencyContact, 400),
         contactsNotified: sanitizeContacts(alert.contactsNotified),
         liveLocation: safeLocation,

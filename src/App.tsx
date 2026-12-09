@@ -6,7 +6,6 @@ import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
 import { RightOutputFeed } from './components/RightOutputFeed';
 import {
   createCustomPersonProfile,
-  evaluatePlainRisk,
 } from './data/beneficiaryProfiles';
 import { auth } from './firebase';
 import {
@@ -97,7 +96,7 @@ export default function App() {
     loadProtectedProfiles(),
   );
   const [selectedProfileId, setSelectedProfileId] = useState<PersonProfileId>(
-    () => loadProtectedProfiles()[0]?.id ?? 'mom_commuter',
+    () => loadProtectedProfiles()[0]?.id ?? '',
   );
   const activeProfile = resolveProfileFromList(profiles, selectedProfileId);
 
@@ -142,9 +141,6 @@ export default function App() {
     () => loadSavedAlerts()[0]?.id ?? null,
   );
 
-  const [telemetry, setTelemetry] = useState<SensorTelemetry>(
-    () => resolveProfileFromList(loadProtectedProfiles(), 'mom_commuter').defaultTelemetry,
-  );
   const [activeScenarioId, setActiveScenarioId] = useState<
     ScenarioId | 'custom_check' | 'live_sos' | null
   >(null);
@@ -154,7 +150,7 @@ export default function App() {
     'idle' | 'checking' | 'false_alarm_cleared' | 'alert_sent'
   >('idle');
   const [statusMessage, setStatusMessage] = useState<string>(
-    'Start Live Guard, send a real SOS, or test any situation below.',
+    'Start Live Guard or send a real-time SOS.',
   );
   const [remainingSeconds, setRemainingSeconds] = useState<number>(2);
   const [falseAlarmClearedCount, setFalseAlarmClearedCount] = useState<number>(0);
@@ -499,22 +495,34 @@ export default function App() {
     manualRecorderRef.current?.stop();
   };
 
-  const handleAddProfile = (input: AddPersonInput) => {
-    const coords =
+  const handleAddProfile = async (input: AddPersonInput) => {
+    let coords =
       liveLocation?.source === 'live_gps'
         ? { lat: liveLocation.lat, lng: liveLocation.lng }
-        : activeProfile.defaultCoordinates;
-    const newProfile = createCustomPersonProfile({
-      ...input,
-      coordinates: coords,
-    });
+        : null;
+
+    if (!coords) {
+      const realLocation = await captureLiveLocation(activeProfile.shortName);
+      if (realLocation?.source === 'live_gps') {
+        coords = { lat: realLocation.lat, lng: realLocation.lng };
+        setLiveLocation(realLocation);
+      }
+    }
+
+    if (!coords) {
+      setStatusMessage(
+        'Real-time location unavailable. Enable precise location to add a protected person.',
+      );
+      return;
+    }
+
+    const newProfile = createCustomPersonProfile(input);
     setProfiles((prev) => [...prev, newProfile]);
     setContactsByProfile((prev) => ({
       ...prev,
       [newProfile.id]: newProfile.defaultContacts,
     }));
     setSelectedProfileId(newProfile.id);
-    setTelemetry(newProfile.defaultTelemetry);
     setSilentMode(newProfile.defaultSilentMode);
     setStatusMessage(`Now protecting ${newProfile.displayName}.`);
     meshRef.current?.send({ type: 'profile:upsert', payload: newProfile });
@@ -533,7 +541,6 @@ export default function App() {
     setProfiles(remaining);
     if (selectedProfileId === profileId && remaining[0]) {
       setSelectedProfileId(remaining[0].id);
-      setTelemetry(remaining[0].defaultTelemetry);
       setSilentMode(remaining[0].defaultSilentMode);
     }
     meshRef.current?.send({ type: 'profile:delete', payload: { profileId } });
@@ -613,24 +620,33 @@ export default function App() {
         }
       }
 
+      const liveGps = latestRef.current.liveLocation;
       const resolvedLocation =
-        latestRef.current.liveLocation?.source === 'live_gps'
-          ? {
-              ...latestRef.current.liveLocation,
-              label:
-                params.scenarioId === 'live_sos'
-                  ? `${profile.shortName}'s Live GPS Spot`
-                  : params.telemetry.locationLabel,
-            }
-          : await captureLiveLocation(
-              params.telemetry.locationLabel,
-              profile.defaultCoordinates,
-            );
+        liveGps?.source === 'live_gps'
+          ? liveGps
+          : await captureLiveLocation(params.telemetry.locationLabel);
+
+      if (!resolvedLocation) {
+        setPhaseState('idle');
+        setCurrentStep(1);
+        setActiveScenarioId(null);
+        setStatusMessage(
+          'Real-time location unavailable. Enable precise location to send an alert.',
+        );
+        return;
+      }
+
       setLiveLocation(resolvedLocation);
 
       const primaryContactSummary =
         contacts.length > 0
-          ? contacts.map((c) => `${c.name} (${c.relation}) · ${c.phone}`).join(', ')
+          ? contacts
+              .map((c) =>
+                [c.name, c.relation ? `(${c.relation})` : '', c.phone]
+                  .filter(Boolean)
+                  .join(' '),
+              )
+              .join(', ')
           : profile.emergencyContact;
 
       const draftAlert: SavedAlertRecord = {
@@ -647,7 +663,14 @@ export default function App() {
         scenarioId: params.scenarioId,
         scenarioTitle: params.scenarioTitle,
         silentMode: params.silentMode,
-        telemetry: params.telemetry,
+        telemetry: {
+          ...params.telemetry,
+          locationLabel: resolvedLocation.label,
+          areaNote:
+            resolvedLocation.accuracyM !== undefined
+              ? `Real-time GPS accuracy ±${resolvedLocation.accuracyM}m`
+              : resolvedLocation.statusNote ?? '',
+        },
         plainRiskReason: params.plainRiskReason,
         deliveryStatus: onlineNow ? 'DELIVERED' : 'SAVED_OFFLINE',
         hopIndex: onlineNow ? 3 : 0,
@@ -782,12 +805,20 @@ export default function App() {
     pendingCheckRef.current = null;
 
     setIsFetchingGps(true);
-    const freshLoc = await captureLiveLocation(
-      activeProfile.defaultTelemetry.locationLabel,
-      activeProfile.defaultCoordinates,
-    );
-    setLiveLocation(freshLoc);
+    const freshLoc =
+      liveLocation?.source === 'live_gps'
+        ? liveLocation
+        : await captureLiveLocation(activeProfile.shortName);
     setIsFetchingGps(false);
+
+    if (!freshLoc) {
+      setStatusMessage(
+        'Real-time location unavailable. Enable precise location to share GPS.',
+      );
+      return;
+    }
+
+    setLiveLocation(freshLoc);
 
     const contactsToSend = targetContact ? [targetContact] : activeContacts;
     const contactLabel = targetContact
@@ -805,7 +836,11 @@ export default function App() {
       profileId: activeProfile.id,
       profileName: activeProfile.displayName,
       emergencyContact: contactsToSend
-        .map((c) => `${c.name} (${c.relation}) · ${c.phone}`)
+        .map((c) =>
+          [c.name, c.relation ? `(${c.relation})` : '', c.phone]
+            .filter(Boolean)
+            .join(' '),
+        )
         .join(', '),
       contactsNotified: contactsToSend,
       liveLocation: freshLoc,
@@ -817,7 +852,7 @@ export default function App() {
       telemetry: {
         ...activeProfile.defaultTelemetry,
         locationLabel: freshLoc.label,
-        areaNote: freshLoc.statusNote ?? activeProfile.defaultTelemetry.areaNote,
+        areaNote: freshLoc.statusNote ?? '',
       },
       plainRiskReason: `${activeProfile.shortName} shared live GPS location with ${contactLabel}.`,
       deliveryStatus: onlineNow ? 'DELIVERED' : 'SAVED_OFFLINE',
@@ -919,25 +954,6 @@ export default function App() {
     });
   };
 
-  const handleSimulateShake = (intensity: 'light' | 'medium' | 'strong') => {
-    const preset = {
-      light: { score: 1.1, peakAccelerationG: 1.0, peakImpactG: 1.5, peakRotationDegPerSec: 110 },
-      medium: { score: 1.9, peakAccelerationG: 1.8, peakImpactG: 2.4, peakRotationDegPerSec: 220 },
-      strong: { score: 3.0, peakAccelerationG: 2.8, peakImpactG: 3.6, peakRotationDegPerSec: 340 },
-    }[intensity];
-    setStatusMessage(`Demo mode: simulating a ${intensity} shake...`);
-    handleShakeDetected({
-      intensity,
-      score: preset.score,
-      peakAccelerationG: preset.peakAccelerationG,
-      peakImpactG: preset.peakImpactG,
-      peakRotationDegPerSec: preset.peakRotationDegPerSec,
-      motionPeaks: 4,
-      tiltDeg: liveSensors.liveTiltDeg,
-      timestamp: Date.now(),
-    });
-  };
-
   const startLiveGuard = async ({ userGesture }: { userGesture: boolean }) => {
     if (guardStartingRef.current) return;
     if (liveSensors.isArmed) return;
@@ -972,7 +988,7 @@ export default function App() {
       );
 
       const stopGps = watchLiveLocation(
-        profile.defaultTelemetry.locationLabel,
+        profile.shortName,
         (loc) => {
           setLiveLocation(loc);
           setLiveSensors((prev) => ({
@@ -1088,16 +1104,13 @@ export default function App() {
 
     const sosTelemetry: SensorTelemetry = {
       ...activeProfile.defaultTelemetry,
-      impactG: liveSensors.liveImpactG ?? 3.6,
-      tiltAngleDeg: liveSensors.liveTiltDeg ?? 45,
-      locationLabel:
-        liveLocation?.source === 'live_gps'
-          ? `Live GPS (${liveLocation.lat.toFixed(4)}, ${liveLocation.lng.toFixed(4)})`
-          : activeProfile.defaultTelemetry.locationLabel,
+      impactG: liveSensors.liveImpactG ?? 0,
+      tiltAngleDeg: liveSensors.liveTiltDeg ?? 0,
+      locationLabel: liveLocation?.label ?? '',
       areaNote:
         liveLocation?.accuracyM !== undefined
-          ? `Real-time browser GPS fix (±${liveLocation.accuracyM}m)`
-          : activeProfile.defaultTelemetry.areaNote,
+          ? `Real-time GPS accuracy ±${liveLocation.accuracyM}m`
+          : '',
     };
 
     const t = window.setTimeout(() => {
@@ -1122,7 +1135,6 @@ export default function App() {
     pendingCheckRef.current = null;
     setSelectedProfileId(profileId);
     const next = resolveProfileFromList(profiles, profileId);
-    setTelemetry(next.defaultTelemetry);
     setSilentMode(next.defaultSilentMode);
     setActiveScenarioId(null);
     setCurrentStep(1);
@@ -1140,7 +1152,6 @@ export default function App() {
         : latestRef.current.silentMode;
 
     setSelectedProfileId(targetProfile.id);
-    setTelemetry(scenario.telemetry);
     setActiveScenarioId(scenario.id);
     if (scenario.forceSilentMode !== undefined) {
       setSilentMode(scenario.forceSilentMode);
@@ -1179,44 +1190,6 @@ export default function App() {
       telemetry: scenario.telemetry,
       plainRiskReason: scenario.plainRiskReason,
       silentMode: nextSilent,
-    });
-  };
-
-  const handleRunCustomSignal = () => {
-    clearScheduledTimers();
-    stopScenarioRecorder();
-    const risk = evaluatePlainRisk(telemetry);
-    setActiveScenarioId('custom_check');
-
-    if (risk.isLikelyHarmless) {
-      setCurrentStep(2);
-      setPhaseState('checking');
-      setStatusMessage(risk.reason);
-      const t = window.setTimeout(() => {
-        setPhaseState('false_alarm_cleared');
-        setFalseAlarmClearedCount((c) => c + 1);
-        setStatusMessage('Harmless bump — no alert sent.');
-      }, 1000);
-      timersRef.current = [t];
-      return;
-    }
-
-    if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
-      setIsRecordingNow(true);
-      scenarioRecorderRef.current = startAudioCapture(3500);
-    }
-
-    setCurrentStep(4);
-    setPhaseState('alert_sent');
-    setStatusMessage('Custom signal flagged danger — automatically dispatching GPS & audio...');
-
-    void finalizeAlert({
-      profileId: activeProfile.id,
-      scenarioId: 'custom_check',
-      scenarioTitle: 'Custom Safety Check',
-      telemetry,
-      plainRiskReason: risk.reason,
-      silentMode,
     });
   };
 
@@ -1364,11 +1337,10 @@ export default function App() {
     clearAlertsFromStorage();
     setDraftAudioClip(null);
     setActiveScenarioId(null);
-    setTelemetry(activeProfile.defaultTelemetry);
     setCurrentStep(1);
     setPhaseState('idle');
     setFalseAlarmClearedCount(0);
-    setStatusMessage('Start Live Guard, send a real SOS, or test any situation below.');
+    setStatusMessage('Start Live Guard or send a real-time SOS.');
     if (isConnected) {
       meshRef.current?.send({ type: 'alerts:reset' });
       if (currentUser?.emailVerified) {
@@ -1538,10 +1510,6 @@ export default function App() {
               onTriggerRealSosNow={handleTriggerRealSosNow}
               activeScenarioId={activeScenarioId}
               onSelectScenario={handleSelectScenario}
-              telemetry={telemetry}
-              onChangeTelemetry={setTelemetry}
-              onRunCustomSignal={handleRunCustomSignal}
-              onSimulateShake={handleSimulateShake}
               shakeSettings={shakeSettings}
               onChangeShakeSettings={setShakeSettings}
               currentStep={currentStep}

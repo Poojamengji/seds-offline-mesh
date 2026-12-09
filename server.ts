@@ -192,7 +192,7 @@ async function startServer() {
               headline: {
                 type: Type.STRING,
                 description:
-                  'Short, calm plain-English title (e.g. "Grandpa slipped in the hallway — help requested").',
+                  'Short, calm plain-English title.',
               },
               urgencyLabel: {
                 type: Type.STRING,

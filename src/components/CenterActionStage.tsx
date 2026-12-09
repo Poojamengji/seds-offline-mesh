@@ -25,7 +25,6 @@ import {
   RealLifeScenario,
   SafetyStep,
   ScenarioId,
-  SensorTelemetry,
   ShakeAction,
   ShakeSettings,
 } from '../types/seds';
@@ -43,10 +42,6 @@ interface CenterActionStageProps {
   onTriggerRealSosNow: () => void;
   activeScenarioId: ScenarioId | 'custom_check' | 'live_sos' | null;
   onSelectScenario: (scenario: RealLifeScenario) => void;
-  telemetry: SensorTelemetry;
-  onChangeTelemetry: (next: SensorTelemetry) => void;
-  onRunCustomSignal: () => void;
-  onSimulateShake: (intensity: 'light' | 'medium' | 'strong') => void;
   shakeSettings: ShakeSettings;
   onChangeShakeSettings: (next: ShakeSettings) => void;
   currentStep: SafetyStep;
@@ -108,10 +103,6 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   onTriggerRealSosNow,
   activeScenarioId,
   onSelectScenario,
-  telemetry,
-  onChangeTelemetry,
-  onRunCustomSignal,
-  onSimulateShake,
   shakeSettings,
   onChangeShakeSettings,
   currentStep,
@@ -332,106 +323,6 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
 
           {advancedOpen && (
             <div className="px-5 py-4 border-t border-teal-100 bg-[#f0fdfa] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
-                  Manual Sensor Controls
-                </span>
-                <button
-                  type="button"
-                  onClick={onRunCustomSignal}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#0F766E] via-[#14B8A6] to-[#5EEAD4] rounded-lg hover:opacity-95 cursor-pointer"
-                >
-                  Test Custom Signal
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
-                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
-                    <span>Impact</span>
-                    <span className="font-mono tabular-nums text-teal-700">
-                      {telemetry.impactG.toFixed(1)}G
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={7.5}
-                    step={0.1}
-                    value={telemetry.impactG}
-                    onChange={(e) =>
-                      onChangeTelemetry({ ...telemetry, impactG: Number(e.target.value) })
-                    }
-                    className="w-full accent-teal-500 cursor-pointer"
-                  />
-                </label>
-                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
-                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
-                    <span>Heart Rate</span>
-                    <span className="font-mono tabular-nums text-teal-700">
-                      {telemetry.heartRateBpm} BPM
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={45}
-                    max={175}
-                    step={1}
-                    value={telemetry.heartRateBpm}
-                    onChange={(e) =>
-                      onChangeTelemetry({
-                        ...telemetry,
-                        heartRateBpm: Number(e.target.value),
-                      })
-                    }
-                    className="w-full accent-teal-500 cursor-pointer"
-                  />
-                </label>
-                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
-                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
-                    <span>Stillness</span>
-                    <span className="font-mono tabular-nums text-teal-700">
-                      {telemetry.inactivitySeconds}s
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={180}
-                    step={1}
-                    value={telemetry.inactivitySeconds}
-                    onChange={(e) =>
-                      onChangeTelemetry({
-                        ...telemetry,
-                        inactivitySeconds: Number(e.target.value),
-                      })
-                    }
-                    className="w-full accent-teal-500 cursor-pointer"
-                  />
-                </label>
-                <label className="block p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700">
-                  <div className="flex justify-between font-medium text-slate-900 mb-1.5">
-                    <span>Tilt</span>
-                    <span className="font-mono tabular-nums text-teal-700">
-                      {telemetry.tiltAngleDeg}°
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={90}
-                    step={1}
-                    value={telemetry.tiltAngleDeg}
-                    onChange={(e) =>
-                      onChangeTelemetry({
-                        ...telemetry,
-                        tiltAngleDeg: Number(e.target.value),
-                      })
-                    }
-                    className="w-full accent-teal-500 cursor-pointer"
-                  />
-                </label>
-              </div>
-
               <div className="p-3 bg-[#f0fdfa] border border-teal-200 rounded-xl text-xs text-slate-700 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -454,20 +345,6 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                     />
                     <span>{shakeSettings.enabled ? 'ON' : 'OFF'}</span>
                   </label>
-                </div>
-
-                <div className="rounded-lg border border-teal-200 bg-teal-50/80 p-2.5">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div>
-                      <div className="font-semibold text-slate-900">iPhone Demo Mode</div>
-                      <div className="text-[10px] text-slate-600">Use if motion sensors are unavailable on iOS browser.</div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button type="button" onClick={() => onSimulateShake('light')} className="px-2 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-teal-50 font-semibold cursor-pointer">Sim Light</button>
-                    <button type="button" onClick={() => onSimulateShake('medium')} className="px-2 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold cursor-pointer">Sim Medium</button>
-                    <button type="button" onClick={() => onSimulateShake('strong')} className="px-2 py-1.5 rounded-md border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 font-semibold cursor-pointer">Sim Strong</button>
-                  </div>
                 </div>
 
                 <label className="block">
