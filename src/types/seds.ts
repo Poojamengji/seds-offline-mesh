@@ -1,6 +1,6 @@
 export type SafetyStep = 1 | 2 | 3 | 4;
 
-export type PersonProfileId = 'mom_commuter' | 'grandpa_home' | 'ravi_warehouse';
+export type PersonProfileId = string;
 
 export type ScenarioId =
   | 'dropped_phone'
@@ -14,11 +14,12 @@ export type DeliveryStatus =
   | 'PASSED_ALONG'
   | 'DELIVERED';
 
-export type RelayNode = 'Your Device' | 'Nearby Node' | 'Rescue Desk';
+export type RelayNode = 'Your Device' | 'Peer-Node-A' | 'Peer-Node-B' | 'Rescue Desk';
 
 export const RELAY_NODE_SEQUENCE: RelayNode[] = [
   'Your Device',
-  'Nearby Node',
+  'Peer-Node-A',
+  'Peer-Node-B',
   'Rescue Desk',
 ];
 
@@ -36,6 +37,7 @@ export interface LiveLocation {
   source: 'live_gps' | 'area_estimate';
   label: string;
   updatedAt: string;
+  statusNote?: string;
 }
 
 export interface AudioClip {
@@ -67,6 +69,7 @@ export interface PersonProfile {
   defaultCoordinates: { lat: number; lng: number };
   defaultSilentMode: boolean;
   defaultTelemetry: SensorTelemetry;
+  isCustom?: boolean;
 }
 
 export interface RealLifeScenario {
@@ -104,7 +107,7 @@ export interface SavedAlertRecord {
   liveLocation: LiveLocation;
   audioClip?: AudioClip;
   helpfulNote: string;
-  scenarioId: ScenarioId | 'custom_check';
+  scenarioId: ScenarioId | 'custom_check' | 'live_sos';
   scenarioTitle: string;
   silentMode: boolean;
   telemetry: SensorTelemetry;
@@ -114,4 +117,15 @@ export interface SavedAlertRecord {
   hopPath: RelayNode[];
   summary?: PlainEnglishSummary;
   isSummarizing?: boolean;
+}
+
+export interface LiveSensorFeed {
+  isArmed: boolean;
+  gpsActive: boolean;
+  micActive: boolean;
+  motionSupported: boolean;
+  ambientSoundPct: number;
+  liveImpactG: number | null;
+  liveTiltDeg: number | null;
+  lastSensorUpdate: string | null;
 }

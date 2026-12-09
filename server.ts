@@ -1,13 +1,105 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { WebSocket, WebSocketServer } from 'ws';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const STATE_FILE = path.resolve(__dirname, '.seds-state.json');
+
+interface ServerAlertRecord {
+  id: string;
+  createdAt: string;
+  deliveredAt?: string;
+  profileId: string;
+  profileName: string;
+  emergencyContact: string;
+  contactsNotified: Array<{ id: string; name: string; phone: string; relation: string }>;
+  liveLocation: Record<string, unknown>;
+  audioClip?: Record<string, unknown>;
+  helpfulNote: string;
+  scenarioId: string;
+  scenarioTitle: string;
+  silentMode: boolean;
+  telemetry: Record<string, unknown>;
+  plainRiskReason: string;
+  deliveryStatus: string;
+  hopIndex: number;
+  hopPath: string[];
+  summary?: Record<string, unknown>;
+  isSummarizing?: boolean;
+}
+
+interface ServerPersonProfile {
+  id: string;
+  displayName: string;
+  shortName: string;
+  subtitle: string;
+  avatarUrl: string;
+  relationshipNote: string;
+  helpfulNote: string;
+  emergencyContact: string;
+  defaultContacts: Array<{ id: string; name: string; phone: string; relation: string }>;
+  defaultCoordinates: { lat: number; lng: number };
+  defaultSilentMode: boolean;
+  defaultTelemetry: Record<string, unknown>;
+  isCustom?: boolean;
+}
+
+interface PersistedServerState {
+  profiles: ServerPersonProfile[];
+  contactsByProfile: Record<
+    string,
+    Array<{ id: string; name: string; phone: string; relation: string }>
+  >;
+  alerts: ServerAlertRecord[];
+}
+
+function loadServerState(): PersistedServerState {
+  const empty: PersistedServerState = {
+    profiles: [],
+    contactsByProfile: {},
+    alerts: [],
+  };
+  try {
+    if (!fs.existsSync(STATE_FILE)) return empty;
+    const raw = fs.readFileSync(STATE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<PersistedServerState>;
+    return {
+      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+      contactsByProfile:
+        parsed.contactsByProfile && typeof parsed.contactsByProfile === 'object'
+          ? parsed.contactsByProfile
+          : {},
+      alerts: Array.isArray(parsed.alerts) ? parsed.alerts : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function persistServerState(state: PersistedServerState): void {
+  try {
+    fs.writeFileSync(STATE_FILE, JSON.stringify(state), 'utf8');
+  } catch {
+    // Fallback: strip large base64 audio payloads if disk write fails
+    try {
+      const compact: PersistedServerState = {
+        ...state,
+        alerts: state.alerts.map((a) => ({ ...a, audioClip: undefined })),
+      };
+      fs.writeFileSync(STATE_FILE, JSON.stringify(compact), 'utf8');
+    } catch {
+      // Ignore disk errors
+    }
+  }
+}
 
 interface SummaryRequestBody {
   incident?: {
@@ -39,7 +131,9 @@ interface SummaryRequestBody {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '5mb' }));
+
+  const serverState = loadServerState();
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, hasServerKey: Boolean(process.env.GEMINI_API_KEY) });
@@ -97,19 +191,23 @@ async function startServer() {
             properties: {
               headline: {
                 type: Type.STRING,
-                description: 'Short, calm plain-English title (e.g. "Grandpa slipped in the hallway — help requested").',
+                description:
+                  'Short, calm plain-English title (e.g. "Grandpa slipped in the hallway — help requested").',
               },
               urgencyLabel: {
                 type: Type.STRING,
-                description: 'One of: Urgent Care Needed, Quick Check Needed, Discreet Safety Alert.',
+                description:
+                  'One of: Urgent Care Needed, Quick Check Needed, Discreet Safety Alert.',
               },
               whatHappened: {
                 type: Type.STRING,
-                description: '1-2 clear, reassuring sentences in everyday language explaining what seems to have happened without technical jargon.',
+                description:
+                  '1-2 clear, reassuring sentences in everyday language explaining what seems to have happened without technical jargon.',
               },
               whereTheyAre: {
                 type: Type.STRING,
-                description: '1 concise sentence naming the location and helpful access or area details.',
+                description:
+                  '1 concise sentence naming the location and helpful access or area details.',
               },
               whatToDoNext: {
                 type: Type.ARRAY,
@@ -151,7 +249,8 @@ async function startServer() {
         },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Gemini summary generation failed';
+      const message =
+        error instanceof Error ? error.message : 'Gemini summary generation failed';
       res.status(502).json({
         error: message,
         fallbackRequired: true,
@@ -162,7 +261,7 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -174,7 +273,173 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+
+  const broadcast = (message: unknown, exclude?: WebSocket) => {
+    const encoded = JSON.stringify(message);
+    wss.clients.forEach((client) => {
+      if (client !== exclude && client.readyState === WebSocket.OPEN) {
+        client.send(encoded);
+      }
+    });
+  };
+
+  const broadcastPeerCount = () => {
+    let activeCount = 0;
+    wss.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) activeCount += 1;
+    });
+    broadcast({ type: 'peers:count', payload: { connectedDevices: activeCount } });
+  };
+
+  const upsertAlertInStore = (incoming: ServerAlertRecord) => {
+    const existingIdx = serverState.alerts.findIndex((a) => a.id === incoming.id);
+    if (existingIdx >= 0) {
+      const prev = serverState.alerts[existingIdx];
+      serverState.alerts[existingIdx] = {
+        ...prev,
+        ...incoming,
+        audioClip: incoming.audioClip ?? prev.audioClip,
+        summary: incoming.summary ?? prev.summary,
+      };
+    } else {
+      serverState.alerts.unshift(incoming);
+      serverState.alerts = serverState.alerts.slice(0, 40);
+    }
+  };
+
+  wss.on('connection', (socket) => {
+    let connectedDevices = 0;
+    wss.clients.forEach((c) => {
+      if (c.readyState === WebSocket.OPEN) connectedDevices += 1;
+    });
+
+    socket.send(
+      JSON.stringify({
+        type: 'state:init',
+        payload: {
+          profiles: serverState.profiles,
+          contactsByProfile: serverState.contactsByProfile,
+          alerts: serverState.alerts,
+          connectedDevices,
+        },
+      }),
+    );
+
+    broadcastPeerCount();
+
+    socket.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as {
+          type?: string;
+          payload?: unknown;
+        };
+        if (!msg?.type) return;
+
+        switch (msg.type) {
+          case 'profile:upsert': {
+            const profile = msg.payload as ServerPersonProfile | undefined;
+            if (!profile?.id) return;
+            const idx = serverState.profiles.findIndex((p) => p.id === profile.id);
+            if (idx >= 0) {
+              serverState.profiles[idx] = profile;
+            } else {
+              serverState.profiles.push(profile);
+            }
+            if (!serverState.contactsByProfile[profile.id]) {
+              serverState.contactsByProfile[profile.id] = profile.defaultContacts ?? [];
+            }
+            persistServerState(serverState);
+            broadcast({ type: 'profile:upsert', payload: profile }, socket);
+            break;
+          }
+
+          case 'profile:delete': {
+            const payload = msg.payload as { profileId?: string } | undefined;
+            if (!payload?.profileId) return;
+            serverState.profiles = serverState.profiles.filter(
+              (p) => p.id !== payload.profileId,
+            );
+            delete serverState.contactsByProfile[payload.profileId];
+            persistServerState(serverState);
+            broadcast(
+              { type: 'profile:delete', payload: { profileId: payload.profileId } },
+              socket,
+            );
+            break;
+          }
+
+          case 'contacts:update': {
+            const payload = msg.payload as
+              | {
+                  profileId?: string;
+                  contacts?: Array<{
+                    id: string;
+                    name: string;
+                    phone: string;
+                    relation: string;
+                  }>;
+                }
+              | undefined;
+            if (!payload?.profileId || !Array.isArray(payload.contacts)) return;
+            serverState.contactsByProfile[payload.profileId] = payload.contacts;
+            persistServerState(serverState);
+            broadcast(
+              {
+                type: 'contacts:update',
+                payload: {
+                  profileId: payload.profileId,
+                  contacts: payload.contacts,
+                },
+              },
+              socket,
+            );
+            break;
+          }
+
+          case 'alert:upsert': {
+            const alert = msg.payload as ServerAlertRecord | undefined;
+            if (!alert?.id) return;
+            upsertAlertInStore(alert);
+            persistServerState(serverState);
+            broadcast({ type: 'alert:upsert', payload: alert }, socket);
+            break;
+          }
+
+          case 'alert:sync_batch': {
+            const batch = msg.payload as ServerAlertRecord[] | undefined;
+            if (!Array.isArray(batch)) return;
+            for (const alert of batch) {
+              if (!alert?.id) continue;
+              upsertAlertInStore(alert);
+              broadcast({ type: 'alert:upsert', payload: alert }, socket);
+            }
+            persistServerState(serverState);
+            break;
+          }
+
+          case 'alerts:reset': {
+            serverState.alerts = [];
+            persistServerState(serverState);
+            broadcast({ type: 'alerts:reset' }, socket);
+            break;
+          }
+
+          default:
+            break;
+        }
+      } catch {
+        // Ignore malformed messages
+      }
+    });
+
+    socket.on('close', () => {
+      broadcastPeerCount();
+    });
+  });
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`SEDS Console server running on http://0.0.0.0:${PORT}`);
   });
 }

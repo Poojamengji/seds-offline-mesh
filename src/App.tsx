@@ -1,25 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { LogIn, LogOut, RotateCcw } from 'lucide-react';
+import { CenterActionStage } from './components/CenterActionStage';
+import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
+import { LoginView } from './components/LoginView';
+import { RightOutputFeed } from './components/RightOutputFeed';
 import {
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  RotateCcw,
-  ShieldAlert,
-  ShieldCheck,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
-import { AlertSummaryCards } from './components/AlertSummaryCards';
-import { ContactsAndLivePanel } from './components/ContactsAndLivePanel';
-import { OfflineSafetyNet } from './components/OfflineSafetyNet';
-import { SafeImage } from './components/SafeImage';
-import { ScenarioPicker } from './components/ScenarioPicker';
-import { StepGuide } from './components/StepGuide';
-import {
+  createCustomPersonProfile,
   evaluatePlainRisk,
-  PERSON_PROFILE_LIST,
-  PERSON_PROFILES,
 } from './data/beneficiaryProfiles';
+import { auth } from './firebase';
+import {
+  clearAlertsInCloud,
+  deleteProtectedPersonFromCloud,
+  ensureUserAccountDoc,
+  loadProtectedPeopleFromCloud,
+  saveAlertToCloud,
+  saveProtectedPersonToCloud,
+  subscribeAlertsFromCloud,
+} from './services/firestoreSync';
 import {
   buildLocalIncidentSummary,
   generateIncidentSummary,
@@ -28,6 +27,8 @@ import {
   AudioClip,
   EmergencyContact,
   LiveLocation,
+  LiveSensorFeed,
+  PersonProfile,
   PersonProfileId,
   RealLifeScenario,
   SafetyStep,
@@ -39,6 +40,9 @@ import {
   ActiveAudioRecorder,
   captureLiveLocation,
   startAudioCapture,
+  startLiveMotionMonitor,
+  startLiveSoundMonitor,
+  watchLiveLocation,
 } from './utils/liveCapture';
 import {
   clearAlertsFromStorage,
@@ -46,30 +50,52 @@ import {
   INTERNET_STATE_STORAGE_KEY,
   loadBooleanPref,
   loadContactsByProfile,
+  loadProtectedProfiles,
   loadSavedAlerts,
   markAlertDelivered,
+  resolveProfileFromList,
   saveAlertsToStorage,
   saveBooleanPref,
   saveContactsByProfile,
+  saveProtectedProfiles,
   SILENT_MODE_STORAGE_KEY,
   stepAlertRelay,
 } from './utils/meshStorage';
-
-const HERO_IMAGE_URL = '/src/assets/images/hero_seds_safety_1796807471730.jpg';
+import { MeshInboundMessage, RealtimeMeshClient } from './utils/realtimeMesh';
 
 function createAlertId(): string {
-  return `ALERT-${Math.floor(1000 + Math.random() * 9000)}`;
+  return `ALERT-${Math.floor(1000 + Math.random() * 9000)}-${Date.now().toString(36).slice(-4)}`;
 }
 
+const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
+  isArmed: false,
+  gpsActive: false,
+  micActive: false,
+  motionSupported: false,
+  ambientSoundPct: 0,
+  liveImpactG: null,
+  liveTiltDeg: null,
+  lastSensorUpdate: null,
+};
+
 export default function App() {
-  const [selectedProfileId, setSelectedProfileId] =
-    useState<PersonProfileId>('mom_commuter');
-  const activeProfile = PERSON_PROFILES[selectedProfileId];
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [localGuestMode, setLocalGuestMode] = useState(false);
+
+  const [profiles, setProfiles] = useState<PersonProfile[]>(() =>
+    loadProtectedProfiles(),
+  );
+  const [selectedProfileId, setSelectedProfileId] = useState<PersonProfileId>(
+    () => loadProtectedProfiles()[0]?.id ?? 'mom_commuter',
+  );
+  const activeProfile = resolveProfileFromList(profiles, selectedProfileId);
 
   const [contactsByProfile, setContactsByProfile] = useState<ContactsByProfile>(() =>
-    loadContactsByProfile(),
+    loadContactsByProfile(loadProtectedProfiles()),
   );
-  const activeContacts = contactsByProfile[selectedProfileId];
+  const activeContacts =
+    contactsByProfile[activeProfile.id] ?? activeProfile.defaultContacts;
 
   const [isConnected, setIsConnected] = useState<boolean>(() =>
     loadBooleanPref(INTERNET_STATE_STORAGE_KEY, true),
@@ -78,8 +104,13 @@ export default function App() {
     loadBooleanPref(SILENT_MODE_STORAGE_KEY, true),
   );
 
+  const [wsSynced, setWsSynced] = useState<boolean>(false);
+  const [connectedDevices, setConnectedDevices] = useState<number>(1);
+  const meshRef = useRef<RealtimeMeshClient | null>(null);
+
   const [liveLocation, setLiveLocation] = useState<LiveLocation | null>(null);
   const [isFetchingGps, setIsFetchingGps] = useState<boolean>(false);
+  const [liveSensors, setLiveSensors] = useState<LiveSensorFeed>(DEFAULT_SENSOR_FEED);
 
   const [autoRecordAudio, setAutoRecordAudio] = useState<boolean>(true);
   const [isRecordingNow, setIsRecordingNow] = useState<boolean>(false);
@@ -93,10 +124,10 @@ export default function App() {
   );
 
   const [telemetry, setTelemetry] = useState<SensorTelemetry>(
-    () => PERSON_PROFILES.mom_commuter.defaultTelemetry,
+    () => resolveProfileFromList(loadProtectedProfiles(), 'mom_commuter').defaultTelemetry,
   );
   const [activeScenarioId, setActiveScenarioId] = useState<
-    ScenarioId | 'custom_check' | null
+    ScenarioId | 'custom_check' | 'live_sos' | null
   >(null);
 
   const [currentStep, setCurrentStep] = useState<SafetyStep>(1);
@@ -104,19 +135,44 @@ export default function App() {
     'idle' | 'checking' | 'false_alarm_cleared' | 'alert_sent'
   >('idle');
   const [statusMessage, setStatusMessage] = useState<string>(
-    'Click any situation below to test SEDS.',
+    'Start Live Guard, send a real SOS, or test any situation below.',
   );
   const [remainingSeconds, setRemainingSeconds] = useState<number>(2);
   const [falseAlarmClearedCount, setFalseAlarmClearedCount] = useState<number>(0);
+  const [isAutoReplaying, setIsAutoReplaying] = useState<boolean>(false);
 
   const timersRef = useRef<number[]>([]);
+  const replayTimersRef = useRef<number[]>([]);
+  const guardCleanupRef = useRef<Array<() => void>>([]);
 
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current = [];
   }, []);
 
-  useEffect(() => clearScheduledTimers, [clearScheduledTimers]);
+  const clearReplayTimers = useCallback(() => {
+    replayTimersRef.current.forEach((t) => window.clearTimeout(t));
+    replayTimersRef.current = [];
+    setIsAutoReplaying(false);
+  }, []);
+
+  const stopLiveGuardSensors = useCallback(() => {
+    guardCleanupRef.current.forEach((fn) => fn());
+    guardCleanupRef.current = [];
+    setLiveSensors(DEFAULT_SENSOR_FEED);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearScheduledTimers();
+      clearReplayTimers();
+      stopLiveGuardSensors();
+    };
+  }, [clearScheduledTimers, clearReplayTimers, stopLiveGuardSensors]);
+
+  useEffect(() => {
+    saveProtectedProfiles(profiles);
+  }, [profiles]);
 
   useEffect(() => {
     saveAlertsToStorage(alerts);
@@ -135,31 +191,249 @@ export default function App() {
   }, [silentMode]);
 
   const latestRef = useRef({
+    currentUser,
+    profiles,
+    activeProfile,
     isConnected,
     silentMode,
     contactsByProfile,
     liveLocation,
     draftAudioClip,
     autoRecordAudio,
+    alerts,
+    phaseState,
   });
   latestRef.current = {
+    currentUser,
+    profiles,
+    activeProfile,
     isConnected,
     silentMode,
     contactsByProfile,
     liveLocation,
     draftAudioClip,
     autoRecordAudio,
+    alerts,
+    phaseState,
   };
 
-  const handleRefreshGps = useCallback(async () => {
-    setIsFetchingGps(true);
-    const loc = await captureLiveLocation(
-      activeProfile.defaultTelemetry.locationLabel,
-      activeProfile.defaultCoordinates,
+  // Firebase Auth Readiness Gate + Initial Cloud Profile Load
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+
+      if (user) {
+        setLocalGuestMode(false);
+        try {
+          await ensureUserAccountDoc(user);
+          const cloudPeople = await loadProtectedPeopleFromCloud(user.uid);
+          if (cloudPeople.length > 0) {
+            setProfiles((prev) => {
+              const byId = new Map<string, PersonProfile>();
+              prev.forEach((p) => byId.set(p.id, p));
+              cloudPeople.forEach((p) => byId.set(p.id, p));
+              return Array.from(byId.values());
+            });
+            setContactsByProfile((prev) => {
+              const next = { ...prev };
+              cloudPeople.forEach((p) => {
+                if (p.defaultContacts.length > 0) {
+                  next[p.id] = p.defaultContacts;
+                }
+              });
+              return next;
+            });
+          }
+        } catch (err) {
+          console.warn('Cloud profile sync deferred — using local cache:', err);
+        }
+      }
+    });
+
+    return unsubscribeAuth;
+  }, []);
+
+  // Firestore Live Alerts Subscription (gated on authReady + currentUser)
+  useEffect(() => {
+    if (!authReady || !currentUser?.uid) return;
+    const unsubscribeAlerts = subscribeAlertsFromCloud(
+      currentUser.uid,
+      (cloudAlerts) => {
+        setAlerts((prev) => {
+          const byId = new Map<string, SavedAlertRecord>();
+          cloudAlerts.forEach((a) => byId.set(a.id, a));
+          prev.forEach((local) => {
+            const existing = byId.get(local.id);
+            if (existing) {
+              byId.set(local.id, {
+                ...existing,
+                audioClip: local.audioClip ?? existing.audioClip,
+                summary: existing.summary ?? local.summary,
+              });
+            } else if (local.deliveryStatus !== 'DELIVERED') {
+              byId.set(local.id, local);
+            }
+          });
+          return Array.from(byId.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt),
+          );
+        });
+      },
     );
-    setLiveLocation(loc);
-    setIsFetchingGps(false);
-  }, [activeProfile]);
+    return unsubscribeAlerts;
+  }, [authReady, currentUser?.uid]);
+
+  // Real-time WebSocket mesh sync
+  useEffect(() => {
+    const handleInbound = (msg: MeshInboundMessage) => {
+      switch (msg.type) {
+        case 'state:init': {
+          const serverSnapshot = msg.payload;
+          setConnectedDevices(serverSnapshot.connectedDevices);
+
+          if (serverSnapshot.profiles.length > 0) {
+            setProfiles((prev) => {
+              const map = new Map<string, PersonProfile>();
+              prev.forEach((p) => map.set(p.id, p));
+              serverSnapshot.profiles.forEach((p) => map.set(p.id, p));
+              return Array.from(map.values());
+            });
+          }
+
+          if (Object.keys(serverSnapshot.contactsByProfile).length > 0) {
+            setContactsByProfile((prev) => ({
+              ...prev,
+              ...serverSnapshot.contactsByProfile,
+            }));
+          }
+
+          // Merge server alerts with local alerts & flush any unsynced local ones
+          setAlerts((prev) => {
+            const byId = new Map<string, SavedAlertRecord>();
+            serverSnapshot.alerts.forEach((a) => byId.set(a.id, a));
+            prev.forEach((local) => {
+              const existing = byId.get(local.id);
+              if (!existing) {
+                byId.set(local.id, local);
+              } else {
+                byId.set(local.id, {
+                  ...existing,
+                  ...local,
+                  audioClip: local.audioClip ?? existing.audioClip,
+                  summary: local.summary ?? existing.summary,
+                });
+              }
+            });
+            return Array.from(byId.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt),
+            );
+          });
+
+          const localAlerts = latestRef.current.alerts;
+          if (localAlerts.length > 0) {
+            meshRef.current?.send({
+              type: 'alert:sync_batch',
+              payload: localAlerts,
+            });
+          }
+          break;
+        }
+
+        case 'peers:count': {
+          setConnectedDevices(msg.payload.connectedDevices);
+          break;
+        }
+
+        case 'profile:upsert': {
+          const incoming = msg.payload;
+          setProfiles((prev) => {
+            const exists = prev.some((p) => p.id === incoming.id);
+            return exists
+              ? prev.map((p) => (p.id === incoming.id ? incoming : p))
+              : [...prev, incoming];
+          });
+          setContactsByProfile((prev) =>
+            prev[incoming.id]
+              ? prev
+              : { ...prev, [incoming.id]: incoming.defaultContacts },
+          );
+          break;
+        }
+
+        case 'profile:delete': {
+          const targetId = msg.payload.profileId;
+          setProfiles((prev) => {
+            const remaining = prev.filter((p) => p.id !== targetId);
+            return remaining.length > 0 ? remaining : prev;
+          });
+          break;
+        }
+
+        case 'contacts:update': {
+          const { profileId, contacts } = msg.payload;
+          setContactsByProfile((prev) => ({ ...prev, [profileId]: contacts }));
+          break;
+        }
+
+        case 'alert:upsert': {
+          const incoming = msg.payload;
+          setAlerts((prev) => {
+            const exists = prev.some((a) => a.id === incoming.id);
+            if (exists) {
+              return prev.map((a) =>
+                a.id === incoming.id
+                  ? {
+                      ...a,
+                      ...incoming,
+                      audioClip: incoming.audioClip ?? a.audioClip,
+                      summary: incoming.summary ?? a.summary,
+                    }
+                  : a,
+              );
+            }
+            return [incoming, ...prev];
+          });
+          setSelectedAlertId((curr) => curr ?? incoming.id);
+          break;
+        }
+
+        case 'alerts:reset': {
+          setAlerts([]);
+          setSelectedAlertId(null);
+          clearAlertsFromStorage();
+          break;
+        }
+      }
+    };
+
+    const client = new RealtimeMeshClient({
+      onMessage: handleInbound,
+      onStatusChange: (connected) => setWsSynced(connected),
+    });
+    meshRef.current = client;
+
+    if (isConnected) {
+      client.connect();
+    }
+
+    return () => {
+      client.disconnect();
+      meshRef.current = null;
+    };
+    // Connect/disconnect handled below when isConnected toggles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!meshRef.current) return;
+    if (isConnected) {
+      meshRef.current.connect();
+    } else {
+      meshRef.current.disconnect();
+    }
+  }, [isConnected]);
+
 
   const handleStartManualRecord = () => {
     if (isRecordingNow) return;
@@ -179,40 +453,108 @@ export default function App() {
     manualRecorderRef.current?.stop();
   };
 
+  const handleAddProfile = (input: AddPersonInput) => {
+    const coords =
+      liveLocation?.source === 'live_gps'
+        ? { lat: liveLocation.lat, lng: liveLocation.lng }
+        : activeProfile.defaultCoordinates;
+    const newProfile = createCustomPersonProfile({
+      ...input,
+      coordinates: coords,
+    });
+    setProfiles((prev) => [...prev, newProfile]);
+    setContactsByProfile((prev) => ({
+      ...prev,
+      [newProfile.id]: newProfile.defaultContacts,
+    }));
+    setSelectedProfileId(newProfile.id);
+    setTelemetry(newProfile.defaultTelemetry);
+    setSilentMode(newProfile.defaultSilentMode);
+    setStatusMessage(`Now protecting ${newProfile.displayName}.`);
+    meshRef.current?.send({ type: 'profile:upsert', payload: newProfile });
+    if (currentUser && isConnected) {
+      saveProtectedPersonToCloud(
+        currentUser.uid,
+        newProfile,
+        newProfile.defaultContacts,
+      ).catch((err) => console.warn('Cloud person sync deferred:', err));
+    }
+  };
+
+  const handleDeleteProfile = (profileId: string) => {
+    if (profiles.length <= 1) return;
+    const remaining = profiles.filter((p) => p.id !== profileId);
+    setProfiles(remaining);
+    if (selectedProfileId === profileId && remaining[0]) {
+      setSelectedProfileId(remaining[0].id);
+      setTelemetry(remaining[0].defaultTelemetry);
+      setSilentMode(remaining[0].defaultSilentMode);
+    }
+    meshRef.current?.send({ type: 'profile:delete', payload: { profileId } });
+    if (currentUser && isConnected) {
+      deleteProtectedPersonFromCloud(currentUser.uid, profileId).catch((err) =>
+        console.warn('Cloud person delete deferred:', err),
+      );
+    }
+  };
+
   const handleAddContact = (contact: Omit<EmergencyContact, 'id'>) => {
     const newContact: EmergencyContact = {
       ...contact,
       id: `contact-${Date.now()}`,
     };
+    const updatedList = [...activeContacts, newContact];
     setContactsByProfile((prev) => ({
       ...prev,
-      [selectedProfileId]: [...prev[selectedProfileId], newContact],
+      [activeProfile.id]: updatedList,
     }));
+    meshRef.current?.send({
+      type: 'contacts:update',
+      payload: { profileId: activeProfile.id, contacts: updatedList },
+    });
+    if (currentUser && isConnected) {
+      saveProtectedPersonToCloud(currentUser.uid, activeProfile, updatedList).catch(
+        (err) => console.warn('Cloud contact sync deferred:', err),
+      );
+    }
   };
 
   const handleRemoveContact = (contactId: string) => {
+    const updatedList = activeContacts.filter((c) => c.id !== contactId);
     setContactsByProfile((prev) => ({
       ...prev,
-      [selectedProfileId]: prev[selectedProfileId].filter((c) => c.id !== contactId),
+      [activeProfile.id]: updatedList,
     }));
+    meshRef.current?.send({
+      type: 'contacts:update',
+      payload: { profileId: activeProfile.id, contacts: updatedList },
+    });
+    if (currentUser && isConnected) {
+      saveProtectedPersonToCloud(currentUser.uid, activeProfile, updatedList).catch(
+        (err) => console.warn('Cloud contact sync deferred:', err),
+      );
+    }
   };
 
   const finalizeAlert = useCallback(
     async (params: {
       profileId: PersonProfileId;
-      scenarioId: ScenarioId | 'custom_check';
+      scenarioId: ScenarioId | 'custom_check' | 'live_sos';
       scenarioTitle: string;
       telemetry: SensorTelemetry;
       plainRiskReason: string;
       silentMode: boolean;
     }) => {
-      const profile = PERSON_PROFILES[params.profileId];
+      const profile = resolveProfileFromList(
+        latestRef.current.profiles,
+        params.profileId,
+      );
       const onlineNow = latestRef.current.isConnected;
-      const contacts = latestRef.current.contactsByProfile[params.profileId];
+      const contacts =
+        latestRef.current.contactsByProfile[profile.id] ?? profile.defaultContacts;
       const now = new Date().toISOString();
       const id = createAlertId();
 
-      // Stop any running scenario audio capture and wait briefly for its clip
       let capturedAudio: AudioClip | undefined =
         latestRef.current.draftAudioClip ?? undefined;
       if (scenarioRecorderRef.current) {
@@ -225,12 +567,14 @@ export default function App() {
         }
       }
 
-      // Grab real-time GPS (or reuse cached live GPS / fallback coordinates)
       const resolvedLocation =
         latestRef.current.liveLocation?.source === 'live_gps'
           ? {
               ...latestRef.current.liveLocation,
-              label: params.telemetry.locationLabel,
+              label:
+                params.scenarioId === 'live_sos'
+                  ? `${profile.shortName}'s Live GPS Spot`
+                  : params.telemetry.locationLabel,
             }
           : await captureLiveLocation(
               params.telemetry.locationLabel,
@@ -238,9 +582,10 @@ export default function App() {
             );
       setLiveLocation(resolvedLocation);
 
-      const primaryContactSummary = contacts
-        .map((c) => `${c.name} (${c.relation}) · ${c.phone}`)
-        .join(', ');
+      const primaryContactSummary =
+        contacts.length > 0
+          ? contacts.map((c) => `${c.name} (${c.relation}) · ${c.phone}`).join(', ')
+          : profile.emergencyContact;
 
       const draftAlert: SavedAlertRecord = {
         id,
@@ -259,9 +604,9 @@ export default function App() {
         telemetry: params.telemetry,
         plainRiskReason: params.plainRiskReason,
         deliveryStatus: onlineNow ? 'DELIVERED' : 'SAVED_OFFLINE',
-        hopIndex: onlineNow ? 2 : 0,
+        hopIndex: onlineNow ? 3 : 0,
         hopPath: onlineNow
-          ? ['Your Device', 'Nearby Node', 'Rescue Desk']
+          ? ['Your Device', 'Peer-Node-A', 'Peer-Node-B', 'Rescue Desk']
           : ['Your Device'],
         isSummarizing: onlineNow,
       };
@@ -286,6 +631,10 @@ export default function App() {
             : `Saved offline for ${contacts.length} contact(s) — ready to pass along.`,
       );
 
+      if (onlineNow) {
+        meshRef.current?.send({ type: 'alert:upsert', payload: initialRecord });
+      }
+
       const finalSummary = await generateIncidentSummary(
         initialRecord,
         profile,
@@ -293,20 +642,41 @@ export default function App() {
         { isOnline: onlineNow },
       );
 
+      let completedRecord: SavedAlertRecord = {
+        ...initialRecord,
+        summary: finalSummary,
+        isSummarizing: false,
+      };
+
       setAlerts((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? { ...item, summary: finalSummary, isSummarizing: false }
-            : item,
-        ),
+        prev.map((item) => {
+          if (item.id === id) {
+            completedRecord = {
+              ...item,
+              summary: finalSummary,
+              isSummarizing: false,
+            };
+            return completedRecord;
+          }
+          return item;
+        }),
       );
+
+      if (onlineNow) {
+        meshRef.current?.send({ type: 'alert:upsert', payload: completedRecord });
+        if (latestRef.current.currentUser) {
+          saveAlertToCloud(latestRef.current.currentUser.uid, completedRecord).catch(
+            (err) => console.warn('Cloud alert sync deferred:', err),
+          );
+        }
+      }
     },
     [],
   );
 
   const pendingCheckRef = useRef<{
     profileId: PersonProfileId;
-    scenarioId: ScenarioId | 'custom_check';
+    scenarioId: ScenarioId | 'custom_check' | 'live_sos';
     scenarioTitle: string;
     telemetry: SensorTelemetry;
     plainRiskReason: string;
@@ -321,12 +691,275 @@ export default function App() {
     }
   };
 
+  const beginLiveDetectionPipeline = useCallback(
+    (payload: {
+      profileId: PersonProfileId;
+      scenarioId: ScenarioId | 'custom_check' | 'live_sos';
+      scenarioTitle: string;
+      telemetry: SensorTelemetry;
+      plainRiskReason: string;
+      silentMode: boolean;
+    }) => {
+      clearScheduledTimers();
+      stopScenarioRecorder();
+
+      if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
+        setIsRecordingNow(true);
+        scenarioRecorderRef.current = startAudioCapture(3500);
+      }
+
+      pendingCheckRef.current = payload;
+      setActiveScenarioId(payload.scenarioId);
+      setCurrentStep(3);
+      setRemainingSeconds(2);
+      setPhaseState('checking');
+      setStatusMessage(
+        payload.silentMode
+          ? 'Silent verification + capturing live GPS & voice audio...'
+          : 'Waiting briefly + capturing live GPS & voice audio...',
+      );
+
+      const t1 = window.setTimeout(() => setRemainingSeconds(1), 900);
+      const t2 = window.setTimeout(() => {
+        if (pendingCheckRef.current) {
+          const item = pendingCheckRef.current;
+          pendingCheckRef.current = null;
+          void finalizeAlert(item);
+        }
+      }, 1800);
+      timersRef.current = [t1, t2];
+    },
+    [clearScheduledTimers, finalizeAlert],
+  );
+
+  const handleToggleLiveGuard = () => {
+    if (liveSensors.isArmed) {
+      stopLiveGuardSensors();
+      setStatusMessage('Real-time Live Guard paused.');
+      return;
+    }
+
+    const cleanups: Array<() => void> = [];
+    setLiveSensors({
+      ...DEFAULT_SENSOR_FEED,
+      isArmed: true,
+      gpsActive: true,
+    });
+    setStatusMessage(`Live Guard protecting ${activeProfile.shortName} in real time.`);
+
+    const stopGps = watchLiveLocation(
+      activeProfile.defaultTelemetry.locationLabel,
+      (loc) => {
+        setLiveLocation(loc);
+        setLiveSensors((prev) => ({
+          ...prev,
+          gpsActive: true,
+          lastSensorUpdate: new Date().toISOString(),
+        }));
+      },
+      () => {
+        setLiveSensors((prev) => ({ ...prev, gpsActive: false }));
+      },
+    );
+    cleanups.push(stopGps);
+
+    const stopSound = startLiveSoundMonitor(
+      (pct) => {
+        setLiveSensors((prev) => ({
+          ...prev,
+          ambientSoundPct: pct,
+          lastSensorUpdate: new Date().toISOString(),
+        }));
+      },
+      (active) => {
+        setLiveSensors((prev) => ({ ...prev, micActive: active }));
+      },
+    );
+    cleanups.push(stopSound);
+
+    const stopMotion = startLiveMotionMonitor({
+      onMotion: (impactG) => {
+        setLiveSensors((prev) => ({
+          ...prev,
+          liveImpactG: impactG,
+          lastSensorUpdate: new Date().toISOString(),
+        }));
+        if (impactG >= 3.2 && latestRef.current.phaseState === 'idle') {
+          const prof = latestRef.current.activeProfile;
+          beginLiveDetectionPipeline({
+            profileId: prof.id,
+            scenarioId: 'live_sos',
+            scenarioTitle: 'Sudden Movement / Impact Detected',
+            telemetry: {
+              ...prof.defaultTelemetry,
+              impactG,
+            },
+            plainRiskReason: `Real-time motion sensor detected a sudden ${impactG.toFixed(1)}G impact.`,
+            silentMode: latestRef.current.silentMode,
+          });
+        }
+      },
+      onOrientation: (tiltDeg) => {
+        setLiveSensors((prev) => ({ ...prev, liveTiltDeg: tiltDeg }));
+      },
+      onSupportChange: (supported) => {
+        setLiveSensors((prev) => ({ ...prev, motionSupported: supported }));
+      },
+    });
+    cleanups.push(stopMotion);
+
+    guardCleanupRef.current = cleanups;
+  };
+
+  const handleShareGpsToContact = async (targetContact?: EmergencyContact) => {
+    clearScheduledTimers();
+    stopScenarioRecorder();
+    pendingCheckRef.current = null;
+
+    setIsFetchingGps(true);
+    const freshLoc = await captureLiveLocation(
+      activeProfile.defaultTelemetry.locationLabel,
+      activeProfile.defaultCoordinates,
+    );
+    setLiveLocation(freshLoc);
+    setIsFetchingGps(false);
+
+    const contactsToSend = targetContact ? [targetContact] : activeContacts;
+    const contactLabel = targetContact
+      ? targetContact.name
+      : `${contactsToSend.length} contact(s)`;
+
+    const onlineNow = latestRef.current.isConnected;
+    const now = new Date().toISOString();
+    const id = createAlertId();
+
+    const record: SavedAlertRecord = {
+      id,
+      createdAt: now,
+      deliveredAt: onlineNow ? now : undefined,
+      profileId: activeProfile.id,
+      profileName: activeProfile.displayName,
+      emergencyContact: contactsToSend
+        .map((c) => `${c.name} (${c.relation}) · ${c.phone}`)
+        .join(', '),
+      contactsNotified: contactsToSend,
+      liveLocation: freshLoc,
+      audioClip: latestRef.current.draftAudioClip ?? undefined,
+      helpfulNote: activeProfile.helpfulNote,
+      scenarioId: 'live_sos',
+      scenarioTitle: `Live GPS Shared with ${contactLabel}`,
+      silentMode,
+      telemetry: {
+        ...activeProfile.defaultTelemetry,
+        locationLabel: freshLoc.label,
+        areaNote: freshLoc.statusNote ?? activeProfile.defaultTelemetry.areaNote,
+      },
+      plainRiskReason: `${activeProfile.shortName} shared live GPS location with ${contactLabel}.`,
+      deliveryStatus: onlineNow ? 'DELIVERED' : 'SAVED_OFFLINE',
+      hopIndex: onlineNow ? 3 : 0,
+      hopPath: onlineNow
+        ? ['Your Device', 'Peer-Node-A', 'Peer-Node-B', 'Rescue Desk']
+        : ['Your Device'],
+      isSummarizing: onlineNow,
+    };
+
+    const localSummary = buildLocalIncidentSummary(record, activeProfile);
+    const initial: SavedAlertRecord = {
+      ...record,
+      summary: onlineNow ? undefined : localSummary,
+    };
+
+    setAlerts((prev) => [initial, ...prev]);
+    setSelectedAlertId(id);
+    setCurrentStep(4);
+    setPhaseState('alert_sent');
+    setStatusMessage(
+      `Live GPS ready for ${contactLabel} — use SMS or WhatsApp on the right to send directly to their phone.`,
+    );
+
+    if (onlineNow) {
+      meshRef.current?.send({ type: 'alert:upsert', payload: initial });
+    }
+
+    const finalSummary = await generateIncidentSummary(
+      initial,
+      activeProfile,
+      undefined,
+      { isOnline: onlineNow },
+    );
+
+    const completed: SavedAlertRecord = {
+      ...initial,
+      summary: finalSummary,
+      isSummarizing: false,
+    };
+
+    setAlerts((prev) => prev.map((a) => (a.id === id ? completed : a)));
+    if (onlineNow) {
+      meshRef.current?.send({ type: 'alert:upsert', payload: completed });
+      if (latestRef.current.currentUser) {
+        saveAlertToCloud(latestRef.current.currentUser.uid, completed).catch((err) =>
+          console.warn('Cloud GPS alert sync deferred:', err),
+        );
+      }
+    }
+  };
+
+  const handleTriggerRealSosNow = () => {
+    clearScheduledTimers();
+    stopScenarioRecorder();
+    pendingCheckRef.current = null;
+
+    if (autoRecordAudio && !draftAudioClip) {
+      setIsRecordingNow(true);
+      scenarioRecorderRef.current = startAudioCapture(3200);
+    }
+
+    setActiveScenarioId('live_sos');
+    setCurrentStep(3);
+    setPhaseState('checking');
+    setStatusMessage(
+      silentMode
+        ? `Sending silent real-time SOS with live GPS & audio for ${activeProfile.shortName}...`
+        : `Sending real-time SOS with live GPS & audio for ${activeProfile.shortName}...`,
+    );
+
+    const sosTelemetry: SensorTelemetry = {
+      ...activeProfile.defaultTelemetry,
+      impactG: liveSensors.liveImpactG ?? 3.6,
+      tiltAngleDeg: liveSensors.liveTiltDeg ?? 45,
+      locationLabel:
+        liveLocation?.source === 'live_gps'
+          ? `Live GPS (${liveLocation.lat.toFixed(4)}, ${liveLocation.lng.toFixed(4)})`
+          : activeProfile.defaultTelemetry.locationLabel,
+      areaNote:
+        liveLocation?.accuracyM !== undefined
+          ? `Real-time browser GPS fix (±${liveLocation.accuracyM}m)`
+          : activeProfile.defaultTelemetry.areaNote,
+    };
+
+    const t = window.setTimeout(() => {
+      void finalizeAlert({
+        profileId: activeProfile.id,
+        scenarioId: 'live_sos',
+        scenarioTitle: silentMode ? 'Live Silent SOS' : 'Live SOS Alert',
+        telemetry: sosTelemetry,
+        plainRiskReason: silentMode
+          ? `${activeProfile.shortName} triggered an immediate Silent SOS with live GPS and audio.`
+          : `${activeProfile.shortName} triggered an immediate SOS alert with live GPS and audio.`,
+        silentMode,
+      });
+    }, 1100);
+
+    timersRef.current = [t];
+  };
+
   const handleSelectProfile = (profileId: PersonProfileId) => {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
     setSelectedProfileId(profileId);
-    const next = PERSON_PROFILES[profileId];
+    const next = resolveProfileFromList(profiles, profileId);
     setTelemetry(next.defaultTelemetry);
     setSilentMode(next.defaultSilentMode);
     setActiveScenarioId(null);
@@ -338,13 +971,13 @@ export default function App() {
   const handleSelectScenario = (scenario: RealLifeScenario) => {
     clearScheduledTimers();
     stopScenarioRecorder();
-    const targetProfile = PERSON_PROFILES[scenario.targetProfileId];
+    const targetProfile = resolveProfileFromList(profiles, scenario.targetProfileId);
     const nextSilent =
       scenario.forceSilentMode !== undefined
         ? scenario.forceSilentMode
         : latestRef.current.silentMode;
 
-    setSelectedProfileId(scenario.targetProfileId);
+    setSelectedProfileId(targetProfile.id);
     setTelemetry(scenario.telemetry);
     setActiveScenarioId(scenario.id);
     if (scenario.forceSilentMode !== undefined) {
@@ -374,14 +1007,13 @@ export default function App() {
       return;
     }
 
-    // Start short live audio recording if enabled and no manual clip already attached
     if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
       setIsRecordingNow(true);
       scenarioRecorderRef.current = startAudioCapture(3500);
     }
 
     const pendingPayload = {
-      profileId: scenario.targetProfileId,
+      profileId: targetProfile.id,
       scenarioId: scenario.id,
       scenarioTitle: scenario.title,
       telemetry: scenario.telemetry,
@@ -442,7 +1074,7 @@ export default function App() {
     }
 
     const payload = {
-      profileId: selectedProfileId,
+      profileId: activeProfile.id,
       scenarioId: 'custom_check' as const,
       scenarioTitle: 'Custom Safety Check',
       telemetry,
@@ -502,24 +1134,38 @@ export default function App() {
 
       waitingAlerts.forEach(async (item) => {
         const delivered = markAlertDelivered(item);
-        const profile = PERSON_PROFILES[delivered.profileId];
+        const profile = resolveProfileFromList(profiles, delivered.profileId);
         const summary = await generateIncidentSummary(delivered, profile, undefined, {
           isOnline: true,
         });
+        const syncedAlert: SavedAlertRecord = {
+          ...delivered,
+          summary,
+          isSummarizing: false,
+        };
         setAlerts((prev) =>
-          prev.map((entry) =>
-            entry.id === delivered.id
-              ? { ...entry, summary, isSummarizing: false }
-              : entry,
-          ),
+          prev.map((entry) => (entry.id === delivered.id ? syncedAlert : entry)),
         );
+        meshRef.current?.send({ type: 'alert:upsert', payload: syncedAlert });
+        if (latestRef.current.currentUser) {
+          saveAlertToCloud(latestRef.current.currentUser.uid, syncedAlert).catch(
+            (err) => console.warn('Cloud offline alert sync deferred:', err),
+          );
+        }
       });
     }
   };
 
   const handlePassToNextNode = (id: string) => {
     setAlerts((prev) =>
-      prev.map((a) => (a.id === id ? stepAlertRelay(a, isConnected) : a)),
+      prev.map((a) => {
+        if (a.id !== id) return a;
+        const next = stepAlertRelay(a, isConnected);
+        if (isConnected) {
+          meshRef.current?.send({ type: 'alert:upsert', payload: next });
+        }
+        return next;
+      }),
     );
   };
 
@@ -531,6 +1177,30 @@ export default function App() {
     );
   };
 
+  const handleAutoReplayP2P = () => {
+    clearReplayTimers();
+    setIsAutoReplaying(true);
+
+    const stepTick = () => {
+      setAlerts((prev) =>
+        prev.map((a) =>
+          a.deliveryStatus !== 'DELIVERED'
+            ? stepAlertRelay(a, latestRef.current.isConnected)
+            : a,
+        ),
+      );
+    };
+
+    stepTick();
+    const r1 = window.setTimeout(stepTick, 600);
+    const r2 = window.setTimeout(stepTick, 1200);
+    const r3 = window.setTimeout(() => {
+      setIsAutoReplaying(false);
+    }, 1500);
+
+    replayTimersRef.current = [r1, r2, r3];
+  };
+
   const handleRefreshSummary = async (alertId: string) => {
     const target = alerts.find((a) => a.id === alertId);
     if (!target) return;
@@ -539,20 +1209,33 @@ export default function App() {
       prev.map((a) => (a.id === alertId ? { ...a, isSummarizing: true } : a)),
     );
 
-    const profile = PERSON_PROFILES[target.profileId];
+    const profile = resolveProfileFromList(profiles, target.profileId);
     const summary = await generateIncidentSummary(target, profile, undefined, {
       isOnline: isConnected,
     });
 
+    const refreshed: SavedAlertRecord = {
+      ...target,
+      summary,
+      isSummarizing: false,
+    };
+
     setAlerts((prev) =>
-      prev.map((a) =>
-        a.id === alertId ? { ...a, summary, isSummarizing: false } : a,
-      ),
+      prev.map((a) => (a.id === alertId ? refreshed : a)),
     );
+    if (isConnected) {
+      meshRef.current?.send({ type: 'alert:upsert', payload: refreshed });
+      if (currentUser) {
+        saveAlertToCloud(currentUser.uid, refreshed).catch((err) =>
+          console.warn('Cloud summary refresh deferred:', err),
+        );
+      }
+    }
   };
 
   const handleResetDemo = () => {
     clearScheduledTimers();
+    clearReplayTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
     setAlerts([]);
@@ -564,13 +1247,21 @@ export default function App() {
     setCurrentStep(1);
     setPhaseState('idle');
     setFalseAlarmClearedCount(0);
-    setStatusMessage('Click any situation below to test SEDS.');
+    setStatusMessage('Start Live Guard, send a real SOS, or test any situation below.');
+    if (isConnected) {
+      meshRef.current?.send({ type: 'alerts:reset' });
+      if (currentUser) {
+        clearAlertsInCloud(currentUser.uid).catch((err) =>
+          console.warn('Cloud alert reset deferred:', err),
+        );
+      }
+    }
   };
 
   const latestAlert = alerts[0] ?? null;
   const hasWaitingOffline = alerts.some((a) => a.deliveryStatus !== 'DELIVERED');
 
-  let bannerTitle = 'All Safe & Quiet';
+  let bannerTitle = liveSensors.isArmed ? 'Live Guard Active' : 'All Safe & Quiet';
   let bannerTone: 'safe' | 'checking' | 'silent' | 'offline' | 'delivered' = 'safe';
 
   if (phaseState === 'checking') {
@@ -592,304 +1283,188 @@ export default function App() {
     bannerTone = 'delivered';
   }
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6">
+        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 flex items-center gap-3 shadow-xs">
+          <img
+            src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
+            alt="SEDS Logo"
+            className="w-7 h-7 object-contain rounded"
+          />
+          <span className="text-sm font-medium text-slate-700">
+            Checking your safety console session...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser && !localGuestMode) {
+    return <LoginView onContinueOffline={() => setLocalGuestMode(true)} />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#F4F7FA] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col">
       {/* Clean 3-Zone Top Bar */}
       <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-[1220px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
           <a
             href="#top"
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            SEDS
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
+              alt="SEDS Logo"
+              className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
+            />
+            <span>SEDS</span>
           </a>
 
           <nav
-            aria-label="Sections"
+            aria-label="Workspace sections"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
           >
             <a
-              href="#contacts"
+              href="#setup"
               className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Contacts &amp; GPS
+              People &amp; Setup
             </a>
             <a
               href="#scenarios"
               className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Try Situations
-            </a>
-            <a
-              href="#offline-safety"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Offline Mesh
+              Live Protection
             </a>
             <a
               href="#alert-cards"
               className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Alert Card
+              Alert Message
+            </a>
+            <a
+              href="#offline-safety"
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Real-Time Mesh
             </a>
           </nav>
 
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reset Demo
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {currentUser ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline text-xs font-medium text-slate-600 max-w-[160px] truncate">
+                  {currentUser.displayName || currentUser.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void signOut(auth)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setLocalGuestMode(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                Sign In
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              Reset Alerts
+            </button>
+          </div>
         </div>
       </header>
 
       <main
         id="top"
-        className="flex-1 max-w-[1220px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5"
+        className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4"
       >
-        {/* Punchy Hero Split: Status + People + Controls | Visual Card */}
-        <section
-          aria-label="Safety status and quick controls"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
-        >
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xs">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight text-balance">
-                  Silent Emergency Detection System
-                </h1>
-                <p className="text-sm text-slate-500 mt-0.5">
-                  Detects real emergencies, shares live GPS &amp; audio, and works offline.
-                </p>
-              </div>
-
-              <div
-                aria-live="polite"
-                className={`px-3.5 py-2 rounded-lg border flex items-center gap-2 text-sm font-semibold ${
-                  bannerTone === 'safe'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : bannerTone === 'checking'
-                      ? 'bg-amber-50 border-amber-200 text-amber-900'
-                      : bannerTone === 'silent'
-                        ? 'bg-blue-50 border-blue-200 text-blue-900'
-                        : bannerTone === 'offline'
-                          ? 'bg-amber-50 border-amber-200 text-amber-900'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                }`}
-              >
-                {bannerTone === 'safe' ? (
-                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                ) : bannerTone === 'silent' ? (
-                  <EyeOff className="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
-                ) : bannerTone === 'delivered' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-                )}
-                <span>{bannerTitle}</span>
-              </div>
-            </div>
-
-            {/* 3 Protected People Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {PERSON_PROFILE_LIST.map((profile) => {
-                const isSelected = profile.id === selectedProfileId;
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    onClick={() => handleSelectProfile(profile.id)}
-                    aria-pressed={isSelected}
-                    className={`text-left p-3 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-50/50 border-blue-600 ring-1 ring-blue-600'
-                        : 'bg-slate-50/60 border-slate-200 hover:bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <SafeImage
-                      src={profile.avatarUrl}
-                      alt={profile.displayName}
-                      fallbackLabel={profile.shortName}
-                      className="w-11 h-11 rounded-lg object-cover shrink-0 border border-slate-200"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 truncate">
-                        {profile.displayName}
-                      </div>
-                      <div className="text-xs text-slate-500 truncate mt-0.5">
-                        {contactsByProfile[profile.id].length} contact(s)
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Internet + Silent Mode Controls */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-              <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200/80">
-                <span className="text-xs font-semibold text-slate-800">
-                  Internet
-                </span>
-                <div
-                  role="group"
-                  aria-label="Internet switch"
-                  className="inline-flex p-0.5 bg-white rounded-md border border-slate-200"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleToggleInternet(true)}
-                    aria-pressed={isConnected}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors cursor-pointer ${
-                      isConnected
-                        ? 'bg-emerald-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
-                    Connected
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleInternet(false)}
-                    aria-pressed={!isConnected}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors cursor-pointer ${
-                      !isConnected
-                        ? 'bg-amber-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    Offline
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={silentMode}
-                onClick={() => setSilentMode((prev) => !prev)}
-                className={`p-3 rounded-lg border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                  silentMode
-                    ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
-                    : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold flex items-center gap-1.5">
-                    {silentMode ? (
-                      <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>Silent Mode (No Sound or Flash)</span>
-                  </div>
-                  <div
-                    className={`text-[11px] truncate mt-0.5 ${
-                      silentMode ? 'text-blue-100' : 'text-slate-500'
-                    }`}
-                  >
-                    Keeps alerts quiet and discreet so you don&apos;t draw attention
-                  </div>
-                </div>
-                <span className="text-xs font-bold shrink-0">
-                  {silentMode ? 'ON' : 'OFF'}
-                </span>
-              </button>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Left Obsidian Control Rail */}
+          <div className="lg:col-span-3">
+            <LeftControlRail
+              profiles={profiles}
+              selectedProfileId={activeProfile.id}
+              onSelectProfile={handleSelectProfile}
+              onAddProfile={handleAddProfile}
+              onDeleteProfile={handleDeleteProfile}
+              activeProfile={activeProfile}
+              contactsByProfile={contactsByProfile}
+              contacts={activeContacts}
+              onAddContact={handleAddContact}
+              onRemoveContact={handleRemoveContact}
+              isConnected={isConnected}
+              onToggleInternet={handleToggleInternet}
+              silentMode={silentMode}
+              onToggleSilentMode={() => setSilentMode((prev) => !prev)}
+              liveLocation={liveLocation}
+              isFetchingGps={isFetchingGps}
+              onRefreshGps={() => void handleShareGpsToContact()}
+              onShareGpsToContact={(contact) => void handleShareGpsToContact(contact)}
+              autoRecordAudio={autoRecordAudio}
+              onToggleAutoRecordAudio={setAutoRecordAudio}
+              isRecordingNow={isRecordingNow}
+              onStartManualRecord={handleStartManualRecord}
+              onStopManualRecord={handleStopManualRecord}
+              draftAudioClip={draftAudioClip}
+            />
           </div>
 
-          {/* Right Visual Card */}
-          <div className="lg:col-span-4 relative rounded-xl overflow-hidden border border-slate-200 min-h-[220px] bg-slate-900 shadow-xs">
-            <SafeImage
-              src={HERO_IMAGE_URL}
-              alt="Smartwatch and smartphone resting peacefully on a sunlit wooden table"
-              fallbackLabel="SEDS Quiet Protection"
-              className="w-full h-full lg:h-full object-cover"
+          {/* Center Real-Time Guard + Situations + 4-Step Pipeline */}
+          <div className="lg:col-span-5">
+            <CenterActionStage
+              activeProfile={activeProfile}
+              bannerTitle={bannerTitle}
+              bannerTone={bannerTone}
+              liveSensors={liveSensors}
+              liveLocation={liveLocation}
+              onToggleLiveGuard={handleToggleLiveGuard}
+              onTriggerRealSosNow={handleTriggerRealSosNow}
+              activeScenarioId={activeScenarioId}
+              onSelectScenario={handleSelectScenario}
+              telemetry={telemetry}
+              onChangeTelemetry={setTelemetry}
+              onRunCustomSignal={handleRunCustomSignal}
+              currentStep={currentStep}
+              phaseState={phaseState}
+              statusMessage={statusMessage}
+              silentMode={silentMode}
+              isConnected={isConnected}
+              remainingSeconds={remainingSeconds}
+              falseAlarmClearedCount={falseAlarmClearedCount}
+              onImOkayCancel={handleImOkayCancel}
+              onSendHelpNow={handleSendHelpNow}
             />
-            <div
-              className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-900/25 to-transparent"
-              aria-hidden="true"
-            />
-            <div className="absolute inset-x-0 bottom-0 p-4 text-white flex items-center gap-3">
-              <SafeImage
-                src={activeProfile.avatarUrl}
-                alt={activeProfile.displayName}
-                fallbackLabel={activeProfile.shortName}
-                className="w-11 h-11 rounded-lg object-cover border border-white/40 shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="text-sm font-semibold truncate">
-                  {activeProfile.displayName}
-                </div>
-                <div className="text-xs text-slate-200 truncate">
-                  Notifying: {activeContacts.map((c) => c.name).join(', ')}
-                </div>
-              </div>
-            </div>
           </div>
-        </section>
 
-        {/* Emergency Contacts + Live GPS & Audio Recording */}
-        <ContactsAndLivePanel
-          personName={activeProfile.shortName}
-          contacts={activeContacts}
-          onAddContact={handleAddContact}
-          onRemoveContact={handleRemoveContact}
-          liveLocation={liveLocation}
-          isFetchingGps={isFetchingGps}
-          onRefreshGps={() => void handleRefreshGps()}
-          autoRecordAudio={autoRecordAudio}
-          onToggleAutoRecordAudio={setAutoRecordAudio}
-          isRecordingNow={isRecordingNow}
-          onStartManualRecord={handleStartManualRecord}
-          onStopManualRecord={handleStopManualRecord}
-          draftAudioClip={draftAudioClip}
-        />
-
-        {/* 5 Friendly 1-Click Situations */}
-        <ScenarioPicker
-          activeScenarioId={activeScenarioId}
-          onSelectScenario={handleSelectScenario}
-          telemetry={telemetry}
-          onChangeTelemetry={setTelemetry}
-          onRunCustomSignal={handleRunCustomSignal}
-        />
-
-        {/* 4 Simple Steps */}
-        <StepGuide
-          currentStep={currentStep}
-          phaseState={phaseState}
-          statusMessage={statusMessage}
-          silentMode={silentMode}
-          isConnected={isConnected}
-          remainingSeconds={remainingSeconds}
-          falseAlarmClearedCount={falseAlarmClearedCount}
-          onImOkayCancel={handleImOkayCancel}
-          onSendHelpNow={handleSendHelpNow}
-        />
-
-        {/* Side-by-Side: Offline Safety Net + Message Sent to Family & Responders */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-6">
-            <OfflineSafetyNet
+          {/* Right Live Alert Message & Real-Time/Offline Mesh */}
+          <div className="lg:col-span-4">
+            <RightOutputFeed
+              profiles={profiles}
               alerts={alerts}
               selectedAlertId={selectedAlertId}
               onSelectAlert={setSelectedAlertId}
               isConnected={isConnected}
+              wsSynced={wsSynced}
+              connectedDevices={connectedDevices}
+              isAutoReplaying={isAutoReplaying}
               onPassToNextNode={handlePassToNextNode}
               onPassAllOffline={handlePassAllOffline}
-              onResetDemo={handleResetDemo}
-            />
-          </div>
-
-          <div className="lg:col-span-6">
-            <AlertSummaryCards
-              alerts={alerts}
-              isConnected={isConnected}
+              onAutoReplayP2P={handleAutoReplayP2P}
               onRefreshSummary={handleRefreshSummary}
             />
           </div>

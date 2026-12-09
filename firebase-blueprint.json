@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account profile for the signed-in SEDS protector.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified account email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "ProtectedPerson": {
+      "title": "ProtectedPerson",
+      "description": "A protected person profile and their emergency contacts owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Protected person document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "shortName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "relationshipNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "helpfulNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "emergencyContact": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "defaultContacts": {
+          "type": "array",
+          "description": "Bounded list (max 10) of emergency contacts."
+        },
+        "defaultCoordinates": {
+          "type": "object"
+        },
+        "defaultSilentMode": {
+          "type": "boolean"
+        },
+        "defaultTelemetry": {
+          "type": "object"
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "displayName",
+        "shortName",
+        "defaultContacts",
+        "defaultSilentMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SafetyAlert": {
+      "title": "SafetyAlert",
+      "description": "Emergency or offline mesh alert saved for the signed-in user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "emergencyContact": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "contactsNotified": {
+          "type": "array",
+          "description": "Bounded list (max 10) of notified emergency contacts."
+        },
+        "liveLocation": {
+          "type": "object"
+        },
+        "helpfulNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "scenarioId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "scenarioTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "silentMode": {
+          "type": "boolean"
+        },
+        "telemetry": {
+          "type": "object"
+        },
+        "plainRiskReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["SAVED_OFFLINE", "PASSED_ALONG", "DELIVERED"]
+        },
+        "hopIndex": {
+          "type": "number"
+        },
+        "hopPath": {
+          "type": "array",
+          "description": "Bounded mesh hop list (max 4)."
+        },
+        "summary": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "profileId",
+        "profileName",
+        "contactsNotified",
+        "liveLocation",
+        "scenarioId",
+        "scenarioTitle",
+        "silentMode",
+        "plainRiskReason",
+        "deliveryStatus",
+        "hopIndex",
+        "hopPath",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Signed-in user's private account record."
+    },
+    "/users/{userId}/protectedPeople/{personId}": {
+      "schema": { "$ref": "#/entities/ProtectedPerson" },
+      "description": "Protected people and emergency contacts belonging strictly to the signed-in user."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SafetyAlert" },
+      "description": "Saved emergency alerts belonging strictly to the signed-in user."
+    }
+  }
+}

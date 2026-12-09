@@ -1,0 +1,256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProtectedPerson(data, userId, personId) {
+      return data.id is string
+        && data.id == personId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 140
+        && data.shortName is string
+        && data.shortName.size() >= 1
+        && data.shortName.size() <= 60
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 180))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 400))
+        && (!('relationshipNote' in data) || (data.relationshipNote is string && data.relationshipNote.size() <= 300))
+        && (!('helpfulNote' in data) || (data.helpfulNote is string && data.helpfulNote.size() <= 500))
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 200))
+        && data.defaultContacts is list
+        && data.defaultContacts.size() <= 10
+        && (data.defaultContacts.size() == 0 || data.defaultContacts[0] is map)
+        && (!('defaultCoordinates' in data) || data.defaultCoordinates is map)
+        && data.defaultSilentMode is bool
+        && (!('defaultTelemetry' in data) || data.defaultTelemetry is map)
+        && (!('isCustom' in data) || data.isCustom is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyAlert(data, userId, alertId) {
+      return data.id is string
+        && data.id == alertId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.profileId is string
+        && isValidId(data.profileId)
+        && data.profileName is string
+        && data.profileName.size() >= 1
+        && data.profileName.size() <= 140
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 400))
+        && data.contactsNotified is list
+        && data.contactsNotified.size() <= 10
+        && (data.contactsNotified.size() == 0 || data.contactsNotified[0] is map)
+        && data.liveLocation is map
+        && (!('helpfulNote' in data) || (data.helpfulNote is string && data.helpfulNote.size() <= 500))
+        && data.scenarioId is string
+        && data.scenarioId.size() >= 1
+        && data.scenarioId.size() <= 64
+        && data.scenarioTitle is string
+        && data.scenarioTitle.size() >= 1
+        && data.scenarioTitle.size() <= 160
+        && data.silentMode is bool
+        && (!('telemetry' in data) || data.telemetry is map)
+        && data.plainRiskReason is string
+        && data.plainRiskReason.size() >= 1
+        && data.plainRiskReason.size() <= 500
+        && data.deliveryStatus in ['SAVED_OFFLINE', 'PASSED_ALONG', 'DELIVERED']
+        && data.hopIndex is number
+        && data.hopIndex >= 0
+        && data.hopIndex <= 3
+        && data.hopPath is list
+        && data.hopPath.size() >= 1
+        && data.hopPath.size() <= 4
+        && data.hopPath[0] is string
+        && (!('summary' in data) || data.summary is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Health check ping document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Private User Account Record
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Protected People & Emergency Contacts Subcollection (strictly owner-scoped PII)
+      match /protectedPeople/{personId} {
+        allow get: if isValidId(userId) && isValidId(personId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(personId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'displayName', 'shortName', 'defaultContacts', 'defaultSilentMode', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'displayName', 'shortName', 'subtitle', 'avatarUrl',
+            'relationshipNote', 'helpfulNote', 'emergencyContact', 'defaultContacts',
+            'defaultCoordinates', 'defaultSilentMode', 'defaultTelemetry', 'isCustom',
+            'createdAt', 'updatedAt'
+          ])
+          && isValidProtectedPerson(incoming(), userId, personId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(personId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidProtectedPerson(incoming(), userId, personId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'shortName', 'subtitle', 'relationshipNote',
+            'helpfulNote', 'emergencyContact', 'defaultContacts',
+            'defaultCoordinates', 'defaultSilentMode', 'defaultTelemetry', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId)
+          && isValidId(personId)
+          && isVerifiedUser()
+          && isOwner(userId);
+      }
+
+      // Saved Safety Alerts Subcollection
+      match /alerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(alertId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'profileId', 'profileName', 'contactsNotified',
+            'liveLocation', 'scenarioId', 'scenarioTitle', 'silentMode',
+            'plainRiskReason', 'deliveryStatus', 'hopIndex', 'hopPath',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'profileId', 'profileName', 'emergencyContact',
+            'contactsNotified', 'liveLocation', 'helpfulNote', 'scenarioId',
+            'scenarioTitle', 'silentMode', 'telemetry', 'plainRiskReason',
+            'deliveryStatus', 'hopIndex', 'hopPath', 'summary',
+            'createdAt', 'updatedAt'
+          ])
+          && isValidSafetyAlert(incoming(), userId, alertId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(alertId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidSafetyAlert(incoming(), userId, alertId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Relay hop before terminal DELIVERED state
+            (
+              existing().deliveryStatus != 'DELIVERED'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'deliveryStatus', 'hopIndex', 'hopPath', 'summary', 'updatedAt'
+              ])
+            )
+            // Action: Summary refresh after delivery (terminal deliveryStatus stays locked)
+            || (
+              existing().deliveryStatus == 'DELIVERED'
+              && incoming().deliveryStatus == 'DELIVERED'
+              && incoming().hopIndex == existing().hopIndex
+              && incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(alertId)
+          && isVerifiedUser()
+          && isOwner(userId);
+      }
+    }
+  }
+}

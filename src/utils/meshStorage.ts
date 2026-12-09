@@ -1,47 +1,81 @@
-import { PERSON_PROFILES } from '../data/beneficiaryProfiles';
+import { PERSON_PROFILE_LIST, PERSON_PROFILES } from '../data/beneficiaryProfiles';
 import {
   EmergencyContact,
-  PersonProfileId,
+  PersonProfile,
   RELAY_NODE_SEQUENCE,
   SavedAlertRecord,
 } from '../types/seds';
 
 export const ALERTS_STORAGE_KEY = 'seds_saved_alerts_v3';
+export const PROFILES_STORAGE_KEY = 'seds_protected_profiles_v1';
 export const CONTACTS_STORAGE_KEY = 'seds_emergency_contacts_v1';
 export const INTERNET_STATE_STORAGE_KEY = 'seds_internet_connected_v2';
 export const SILENT_MODE_STORAGE_KEY = 'seds_silent_mode_v2';
 
-export type ContactsByProfile = Record<PersonProfileId, EmergencyContact[]>;
+export type ContactsByProfile = Record<string, EmergencyContact[]>;
 
-export function getDefaultContactsMap(): ContactsByProfile {
-  return {
-    mom_commuter: [...PERSON_PROFILES.mom_commuter.defaultContacts],
-    grandpa_home: [...PERSON_PROFILES.grandpa_home.defaultContacts],
-    ravi_warehouse: [...PERSON_PROFILES.ravi_warehouse.defaultContacts],
-  };
+export function loadProtectedProfiles(): PersonProfile[] {
+  if (typeof window === 'undefined') return [...PERSON_PROFILE_LIST];
+  try {
+    const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (!raw) return [...PERSON_PROFILE_LIST];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed as PersonProfile[];
+    }
+    return [...PERSON_PROFILE_LIST];
+  } catch {
+    return [...PERSON_PROFILE_LIST];
+  }
 }
 
-export function loadContactsByProfile(): ContactsByProfile {
-  const defaults = getDefaultContactsMap();
+export function saveProtectedProfiles(profiles: PersonProfile[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getDefaultContactsMap(
+  profiles: PersonProfile[] = PERSON_PROFILE_LIST,
+): ContactsByProfile {
+  const map: ContactsByProfile = {};
+  for (const profile of profiles) {
+    map[profile.id] = [...profile.defaultContacts];
+  }
+  return map;
+}
+
+export function loadContactsByProfile(
+  profiles: PersonProfile[] = PERSON_PROFILE_LIST,
+): ContactsByProfile {
+  const defaults = getDefaultContactsMap(profiles);
   if (typeof window === 'undefined') return defaults;
   try {
     const raw = window.localStorage.getItem(CONTACTS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<ContactsByProfile>;
-    return {
-      mom_commuter:
-        Array.isArray(parsed.mom_commuter) && parsed.mom_commuter.length > 0
-          ? parsed.mom_commuter
-          : defaults.mom_commuter,
-      grandpa_home:
-        Array.isArray(parsed.grandpa_home) && parsed.grandpa_home.length > 0
-          ? parsed.grandpa_home
-          : defaults.grandpa_home,
-      ravi_warehouse:
-        Array.isArray(parsed.ravi_warehouse) && parsed.ravi_warehouse.length > 0
-          ? parsed.ravi_warehouse
-          : defaults.ravi_warehouse,
-    };
+    const merged: ContactsByProfile = {};
+
+    for (const profile of profiles) {
+      const savedList = parsed[profile.id];
+      merged[profile.id] =
+        Array.isArray(savedList) && savedList.length > 0
+          ? savedList
+          : profile.defaultContacts.length > 0
+            ? [...profile.defaultContacts]
+            : [];
+    }
+
+    for (const [id, list] of Object.entries(parsed)) {
+      if (!merged[id] && Array.isArray(list)) {
+        merged[id] = list;
+      }
+    }
+
+    return merged;
   } catch {
     return defaults;
   }
@@ -73,7 +107,6 @@ export function saveAlertsToStorage(alerts: SavedAlertRecord[]): void {
   try {
     window.localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(alerts));
   } catch {
-    // Fallback: store without large audio dataUrl if storage quota exceeded
     try {
       const compact = alerts.map((a) => ({ ...a, audioClip: undefined }));
       window.localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(compact));
@@ -156,4 +189,16 @@ export function markAlertDelivered(alert: SavedAlertRecord): SavedAlertRecord {
     deliveryStatus: 'DELIVERED',
     deliveredAt: new Date().toISOString(),
   };
+}
+
+export function resolveProfileFromList(
+  profiles: PersonProfile[],
+  id: string,
+): PersonProfile {
+  return (
+    profiles.find((p) => p.id === id) ??
+    PERSON_PROFILES[id] ??
+    profiles[0] ??
+    PERSON_PROFILE_LIST[0]
+  );
 }

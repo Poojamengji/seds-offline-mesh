@@ -1,12 +1,10 @@
 import {
   PersonProfile,
-  PersonProfileId,
   RealLifeScenario,
-  ScenarioId,
   SensorTelemetry,
 } from '../types/seds';
 
-export const PERSON_PROFILES: Record<PersonProfileId, PersonProfile> = {
+export const PERSON_PROFILES: Record<string, PersonProfile> = {
   mom_commuter: {
     id: 'mom_commuter',
     displayName: 'Mom — Walking Home Late',
@@ -101,6 +99,56 @@ export const PERSON_PROFILE_LIST: PersonProfile[] = [
   PERSON_PROFILES.grandpa_home,
   PERSON_PROFILES.ravi_warehouse,
 ];
+
+export function createCustomPersonProfile(input: {
+  name: string;
+  situation: string;
+  helpfulNote?: string;
+  contactName: string;
+  contactPhone: string;
+  contactRelation?: string;
+  silentMode: boolean;
+  coordinates?: { lat: number; lng: number };
+}): PersonProfile {
+  const cleanName = input.name.trim();
+  const cleanSituation = input.situation.trim() || 'Everyday Protection';
+  const id = `person-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const contactId = `contact-${Date.now()}`;
+  const relation = input.contactRelation?.trim() || 'Family / Trusted';
+  const defaultContact = {
+    id: contactId,
+    name: input.contactName.trim(),
+    phone: input.contactPhone.trim(),
+    relation,
+  };
+
+  return {
+    id,
+    displayName: `${cleanName} — ${cleanSituation}`,
+    shortName: cleanName,
+    subtitle: cleanSituation,
+    avatarUrl: '',
+    relationshipNote: input.silentMode
+      ? 'Prefers quiet, discreet alerts with no ring or flash'
+      : 'Standard emergency alerts active',
+    helpfulNote:
+      input.helpfulNote?.trim() ||
+      `Added for real-time safety protection (${cleanSituation}).`,
+    emergencyContact: `${defaultContact.name} (${defaultContact.relation}) · ${defaultContact.phone}`,
+    defaultContacts: [defaultContact],
+    defaultCoordinates: input.coordinates ?? { lat: 37.7749, lng: -122.4194 },
+    defaultSilentMode: input.silentMode,
+    defaultTelemetry: {
+      impactG: 1.0,
+      heartRateBpm: 76,
+      inactivitySeconds: 2,
+      tiltAngleDeg: 8,
+      locationLabel: 'Current Live Area',
+      areaNote: cleanSituation,
+    },
+    isCustom: true,
+  };
+}
 
 export const REAL_LIFE_SCENARIOS: RealLifeScenario[] = [
   {
