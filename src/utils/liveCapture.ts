@@ -263,7 +263,7 @@ export interface ActiveAudioRecorder {
   promise: Promise<AudioClip | null>;
 }
 
-export function startAudioCapture(maxDurationMs = 4500): ActiveAudioRecorder {
+export function startAudioCapture(maxDurationMs = 20_000): ActiveAudioRecorder {
   let mediaRecorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let stoppedEarly = false;
@@ -358,7 +358,7 @@ export function startAudioCapture(maxDurationMs = 4500): ActiveAudioRecorder {
           reader.readAsDataURL(blob);
         };
 
-        mediaRecorder.start();
+        mediaRecorder.start(1000);
         timeoutId = window.setTimeout(() => {
           if (mediaRecorder && mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
