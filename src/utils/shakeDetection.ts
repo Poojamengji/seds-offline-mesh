@@ -392,7 +392,11 @@ export function startShakeDetection(
     const combinedScore = Math.max(accelNorm, gyroNorm * 0.95);
     const enoughOscillation = motionPeaks >= MIN_SHAKE_PEAKS;
     const meetsAcceleration = accelNorm >= 1;
-    const meetsGyroscope = !gyroUsable || gyroNorm >= 0.45;
+    // Prefer accelerometer + gyroscope confirmation, but don't make shake
+    // detection impossible on devices whose gyro readings are noisy/weak.
+    // A strongly repeated acceleration shake can still trigger.
+    const meetsGyroscope =
+      !gyroUsable || gyroNorm >= 0.45 || accelNorm >= 1.45;
 
     if (
       settings.enabled &&

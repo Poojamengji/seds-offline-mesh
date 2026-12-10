@@ -83,6 +83,7 @@ const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
   motionSupported: false,
   ambientSoundPct: 0,
   liveImpactG: null,
+  liveRotationDegPerSec: null,
   liveTiltDeg: null,
   lastSensorUpdate: null,
   shakeEnabled: true,
@@ -496,6 +497,16 @@ export default function App() {
 
   const handleStartManualRecord = () => {
     if (isRecordingNow) return;
+
+    if (typeof window === 'undefined' || !window.isSecureContext) {
+      setStatusMessage('Microphone recording needs HTTPS. Open the secure Cloudflare link, not plain HTTP.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setStatusMessage('Microphone recording is not supported by this browser.');
+      return;
+    }
+
     setIsRecordingNow(true);
     const recorder = startAudioCapture(VOICE_RECORDING_MAX_MS);
     manualRecorderRef.current = recorder;
@@ -504,6 +515,11 @@ export default function App() {
       manualRecorderRef.current = null;
       if (clip) {
         setDraftAudioClip(clip);
+        setStatusMessage(`Voice recording ready (${clip.durationSec}s).`);
+      } else {
+        setStatusMessage(
+          'No voice recorded. Check microphone permission, speak, then try again.',
+        );
       }
     });
   };
@@ -813,7 +829,7 @@ export default function App() {
       clearScheduledTimers();
       stopScenarioRecorder();
 
-      if (latestRef.current.autoRecordAudio) {
+      if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
         setIsRecordingNow(true);
         scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
       }
@@ -1081,6 +1097,12 @@ export default function App() {
               });
             }
           },
+          onShakeSample: (sample) => {
+            setLiveSensors((prev) => ({
+              ...prev,
+              liveRotationDegPerSec: sample.rotationDegPerSec,
+            }));
+          },
           onOrientation: (tiltDeg) => {
             setLiveSensors((prev) => ({ ...prev, liveTiltDeg: tiltDeg }));
           },
@@ -1121,7 +1143,7 @@ export default function App() {
     stopScenarioRecorder();
     pendingCheckRef.current = null;
 
-    if (autoRecordAudio) {
+    if (autoRecordAudio && !draftAudioClip) {
       setIsRecordingNow(true);
       scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }
@@ -1203,7 +1225,7 @@ export default function App() {
       return;
     }
 
-    if (latestRef.current.autoRecordAudio) {
+    if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
       setIsRecordingNow(true);
       scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
     }

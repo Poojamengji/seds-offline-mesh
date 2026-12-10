@@ -175,6 +175,7 @@ export interface LiveSensorFeed {
   motionSupported: boolean;
   ambientSoundPct: number;
   liveImpactG: number | null;
+  liveRotationDegPerSec: number | null;
   liveTiltDeg: number | null;
   lastSensorUpdate: string | null;
   shakeEnabled: boolean;

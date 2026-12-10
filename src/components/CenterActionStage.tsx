@@ -239,6 +239,10 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               <div className="font-mono text-[11px] text-slate-700 tabular-nums truncate">
                 {liveSensors.motionSupported && liveSensors.liveImpactG !== null
                   ? `${liveSensors.liveImpactG.toFixed(2)}G${
+                      liveSensors.liveRotationDegPerSec !== null
+                        ? ` · ${liveSensors.liveRotationDegPerSec}°/s`
+                        : ''
+                    }${
                       liveSensors.lastShakeIntensity
                         ? ` · ${liveSensors.lastShakeIntensity} shake`
                         : ' live'
@@ -505,3 +509,4 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
     </div>
   );
 };
+
