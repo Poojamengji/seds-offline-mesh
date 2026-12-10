@@ -843,6 +843,42 @@ export default function App() {
     return true;
   }, []);
 
+  const handleRequestMicrophone = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setStatusMessage('Microphone is not supported by this browser.');
+      return;
+    }
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setStatusMessage('Microphone needs secure HTTPS. Reopen the app with https://, not http://.');
+      return;
+    }
+
+    let permissionState = 'prompt';
+    try {
+      const permission = await navigator.permissions?.query({ name: 'microphone' });
+      permissionState = permission?.state ?? permissionState;
+    } catch {
+      // Permissions API isn't available everywhere; getUserMedia can request.
+    }
+
+    if (permissionState === 'denied') {
+      setStatusMessage(
+        'Microphone blocked. Chrome Site info → Permissions → Microphone = Allow; Android Settings → Chrome → Microphone = Allow. Then reload.',
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setStatusMessage('Microphone ready. Auto Mic can capture voice on SOS/shake.');
+    } catch {
+      setStatusMessage(
+        'Microphone permission blocked. Check Chrome Site info → Microphone = Allow + Android Mic permission + no other app using mic; then reload.',
+      );
+    }
+  };
+
   const handleRequestLocation = async () => {
     clearScheduledTimers();
 
@@ -1582,6 +1618,7 @@ export default function App() {
               liveLocation={liveLocation}
               isFetchingGps={isFetchingGps}
               onRequestLocation={() => void handleRequestLocation()}
+              onRequestMicrophone={() => void handleRequestMicrophone()}
               onRefreshGps={() => void handleShareGpsToContact()}
               onShareGpsToContact={(contact) => void handleShareGpsToContact(contact)}
               autoRecordAudio={autoRecordAudio}
@@ -1638,6 +1675,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
