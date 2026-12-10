@@ -1600,8 +1600,6 @@ export default function App() {
               autoRecordAudio={autoRecordAudio}
               onToggleAutoRecordAudio={setAutoRecordAudio}
               isRecordingNow={isRecordingNow}
-              onStartManualRecord={handleStartManualRecord}
-              onStopManualRecord={handleStopManualRecord}
               draftAudioClip={draftAudioClip}
             />
           </div>
@@ -1653,5 +1651,6 @@ export default function App() {
     </div>
   );
 }
+
 
 
