@@ -379,7 +379,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
       <div className="p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-700 truncate">
-            Contacts for {activeProfile.shortName} ({contacts.length})
+            Emergency Contacts for {activeProfile.shortName} ({contacts.length})
           </span>
           <button
             type="button"
@@ -460,6 +460,16 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
                   <div className="font-mono text-[11px] text-slate-500 tabular-nums truncate">
                     {contact.phone}
                   </div>
+                  {contact.email ? (
+                    <div className="text-[10px] text-slate-500 truncate" title={contact.email}>
+                      {contact.email}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-amber-600 truncate">No contact email</div>
+                  )}
+                  <span className="mt-1 inline-flex items-center rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
+                    Emergency Contact
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
