@@ -2161,28 +2161,7 @@ export default function App() {
             </span>
           </a>
 
-          <nav
-            aria-label="Workspace sections"
-            className="hidden md:flex items-center gap-2 text-sm font-medium"
-          >
-            {([
-              { id: 'protect', label: 'Protect' },
-              { id: 'people', label: 'People & Setup' },
-              { id: 'alerts', label: alerts.length > 0 ? `Alerts (${alerts.length})` : 'Alerts & Evidence' },
-            ] as const).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setView(item.id)}
-                className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                  view === item.id
-                    ? 'bg-white/18 text-white border border-white/25'
-                    : 'text-slate-200/90 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <nav aria-label="Workspace sections" className="hidden md:flex items-center gap-2 text-sm font-medium">
             <a
               href="/dashboard"
               target="_blank"
@@ -2244,31 +2223,12 @@ export default function App() {
             onStartWalkHome={startWalkHome}
             onFakeCall={() => setFakeCallOpen(true)}
             alarmRinging={alarmRinging}
+            view={view}
+            onChangeView={setView}
           />
         </div>
 
-        {/* Mobile tabs */}
-        <div className="md:hidden mb-4 grid grid-cols-3 gap-2">
-          {([
-            { id: 'protect', label: 'Protect' },
-            { id: 'people', label: 'People' },
-            { id: 'alerts', label: 'Alerts' },
-          ] as const).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setView(item.id)}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                view === item.id
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                  : 'bg-white/70 text-slate-700 border-white/70'
-              }`}
-            >
-              {item.label}
-              {item.id === 'alerts' && alerts.length > 0 ? ` (${alerts.length})` : ''}
-            </button>
-          ))}
-        </div>
+
 
         {view === 'protect' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
