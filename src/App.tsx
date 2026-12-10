@@ -39,9 +39,11 @@ import {
 import {
   ActiveAudioRecorder,
   captureLiveLocation,
+  isSoundMonitorActive,
   startAudioCapture,
   startLiveMotionMonitor,
   startLiveSoundMonitor,
+  startLiveVoiceKeywordMonitor,
   watchLiveLocation,
 } from './utils/liveCapture';
 import {
@@ -77,7 +79,7 @@ function createAlertId(): string {
 const VOICE_RECORDING_MAX_MS = 20_000;
 
 // Prank Guard: automatic triggers get a short cancellable check window.
-const SILENT_CHECK_SECONDS = 8;
+const SILENT_CHECK_SECONDS = 10;
 // After an explicit "I'm okay" cancel, stay in a watch-only cooldown.
 const PRANK_COOLDOWN_MS = 60_000;
 
@@ -139,6 +141,8 @@ export default function App() {
   const guardStartingRef = useRef<boolean>(false);
   const shareGpsActionRef = useRef<() => void>(() => {});
   const escalatePendingCheckRef = useRef<((reason: string) => void) | null>(null);
+  const voiceDangerRef = useRef<() => void>(() => {});
+  const voiceKeywordRef = useRef<(phrase: string) => void>(() => {});
 
   const [autoRecordAudio, setAutoRecordAudio] = useState<boolean>(true);
   const [isRecordingNow, setIsRecordingNow] = useState<boolean>(false);
@@ -950,6 +954,30 @@ export default function App() {
     }, 250);
   };
 
+  const startVoiceGuard = useCallback(() => {
+    if (isSoundMonitorActive()) return;
+    startLiveSoundMonitor(
+      (pct) => {
+        setLiveSensors((prev) => ({
+          ...prev,
+          ambientSoundPct: pct,
+          lastSensorUpdate: new Date().toISOString(),
+        }));
+      },
+      (active) => {
+        setLiveSensors((prev) => ({ ...prev, micActive: active }));
+      },
+      () => voiceDangerRef.current(),
+    );
+    startLiveVoiceKeywordMonitor((phrase) => voiceKeywordRef.current(phrase));
+  }, []);
+
+  // Voice guard starts on load, before any button press or motion permission.
+  useEffect(() => {
+    if (!autoRecordAudio) return;
+    startVoiceGuard();
+  }, [autoRecordAudio, startVoiceGuard]);
+
   const handleRequestMicrophone = async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setStatusMessage('Microphone is not supported by this browser.');
@@ -978,6 +1006,7 @@ export default function App() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((track) => track.stop());
+      startVoiceGuard();
       setStatusMessage('Microphone ready. Auto Mic can capture voice on SOS/shake.');
     } catch {
       setStatusMessage(
@@ -1206,6 +1235,31 @@ export default function App() {
       silentMode: latestRef.current.silentMode,
     });
   };
+  voiceDangerRef.current = handleVoiceDangerDetected;
+
+  const handleVoiceKeywordDetected = (phrase: string) => {
+    if (latestRef.current.phaseState !== 'idle') return;
+    if (!consumeMotionActionSlot()) return;
+
+    const prof = latestRef.current.activeProfile;
+    setStatusMessage(
+      `Voice phrase "${phrase}" detected - 10s Silent Check started. Hold "I'm okay" only if safe.`,
+    );
+    beginAutoDetectionPipeline({
+      profileId: prof.id,
+      scenarioId: 'live_sos',
+      scenarioTitle: `Voice Distress Phrase - ${phrase}`,
+      telemetry: {
+        ...prof.defaultTelemetry,
+        impactG: liveSensors.liveImpactG ?? 0,
+        tiltAngleDeg: liveSensors.liveTiltDeg ?? 0,
+        locationLabel: liveLocation?.label ?? '',
+      },
+      plainRiskReason: `Real-time microphone recognised the emergency phrase "${phrase}". No button press was required.`,
+      silentMode: latestRef.current.silentMode,
+    });
+  };
+  voiceKeywordRef.current = handleVoiceKeywordDetected;
 
   const startLiveGuard = async ({ userGesture }: { userGesture: boolean }) => {
     if (guardStartingRef.current) return;

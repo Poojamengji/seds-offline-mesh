@@ -171,11 +171,161 @@ export function watchLiveLocation(
   };
 }
 
+let activeSoundCleanup: (() => void) | null = null;
+
+export function isSoundMonitorActive(): boolean {
+  return activeSoundCleanup !== null;
+}
+
+// Spoken emergency words (English / Hinglish / Hindi). Matched case-insensitively.
+const EMERGENCY_PHRASES = [
+  'help me',
+  'help help',
+  'help',
+  'bachav',
+  'bachao',
+  'bachaao',
+  'bacha lo',
+  'madad',
+  'madat',
+  'save me',
+  'emergency',
+  'ambulance',
+  'call police',
+  'i am not safe',
+  'danger',
+  'sos',
+  'मदद',
+  'बचाओ',
+  'बचाव',
+  'खतरा',
+  'एम्बुलेंस',
+  'पुलिस',
+];
+
+export function matchEmergencyPhrase(transcript: string): string | null {
+  const text = transcript.toLowerCase().replace(/[.,!?;:"'`]/g, ' ');
+  const compact = text.replace(/\s+/g, ' ').trim();
+  for (const phrase of EMERGENCY_PHRASES) {
+    if (compact.includes(phrase)) return phrase;
+  }
+  return null;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: unknown) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+let activeKeywordCleanup: (() => void) | null = null;
+
+export function isKeywordMonitorActive(): boolean {
+  return activeKeywordCleanup !== null;
+}
+
+/**
+ * Best-effort spoken-word guard using the browser SpeechRecognition API.
+ * Needs a Chromium browser and usually a network connection. It is an extra
+ * layer on top of the loudness trigger, never the only trigger.
+ */
+export function startLiveVoiceKeywordMonitor(
+  onKeyword: (phrase: string) => void,
+  onStatusChange?: (active: boolean) => void,
+): () => void {
+  if (activeKeywordCleanup) return () => {};
+  if (typeof window === 'undefined') return () => {};
+
+  const SpeechRecognitionCtor =
+    (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ??
+    (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+
+  if (typeof SpeechRecognitionCtor !== 'function') {
+    onStatusChange?.(false);
+    return () => {};
+  }
+
+  let stopped = false;
+  let recognizer: SpeechRecognitionLike | null = null;
+  let restartTimer: number | null = null;
+  let errorCount = 0;
+
+  const start = () => {
+    if (stopped) return;
+    try {
+      const Ctor = SpeechRecognitionCtor as new () => SpeechRecognitionLike;
+      const instance = new Ctor();
+      recognizer = instance;
+      instance.lang = 'en-IN';
+      instance.continuous = true;
+      instance.interimResults = true;
+      instance.maxAlternatives = 3;
+      instance.onresult = (event: unknown) => {
+        errorCount = 0;
+        const results = (event as {
+          resultIndex: number;
+          results: ArrayLike<ArrayLike<{ transcript?: string }>>;
+        }).results;
+        const startIndex = (event as { resultIndex: number }).resultIndex ?? 0;
+        for (let i = startIndex; i < results.length; i += 1) {
+          const alternatives = results[i];
+          for (let a = 0; a < alternatives.length; a += 1) {
+            const phrase = matchEmergencyPhrase(String(alternatives[a]?.transcript ?? ''));
+            if (phrase) {
+              onKeyword(phrase);
+              return;
+            }
+          }
+        }
+      };
+      instance.onend = () => {
+        if (!stopped) restartTimer = window.setTimeout(start, 700);
+      };
+      instance.onerror = () => {
+        errorCount += 1;
+        if (errorCount >= 5) {
+          stopped = true;
+          onStatusChange?.(false);
+        }
+      };
+      instance.start();
+      onStatusChange?.(true);
+    } catch {
+      onStatusChange?.(false);
+    }
+  };
+
+  start();
+
+  const cleanup = () => {
+    stopped = true;
+    activeKeywordCleanup = null;
+    if (restartTimer !== null) window.clearTimeout(restartTimer);
+    try {
+      recognizer?.stop();
+    } catch {
+      // ignore
+    }
+    onStatusChange?.(false);
+  };
+
+  activeKeywordCleanup = cleanup;
+  return cleanup;
+}
+
 export function startLiveSoundMonitor(
   onLevel: (levelPct: number) => void,
   onStatusChange?: (active: boolean) => void,
   onSoundTrigger?: () => void,
 ): () => void {
+  if (activeSoundCleanup) return () => {};
+
   let cancelled = false;
   let stream: MediaStream | null = null;
   let audioCtx: AudioContext | null = null;
@@ -183,6 +333,7 @@ export function startLiveSoundMonitor(
   let lastEmit = 0;
   let loudSince = 0;
   let soundTriggerArmed = true;
+  let resumeAudio: (() => void) | null = null;
 
   if (
     typeof navigator === 'undefined' ||
@@ -203,6 +354,19 @@ export function startLiveSoundMonitor(
 
       stream = micStream;
       audioCtx = new AudioContext();
+
+      // Browsers start AudioContext suspended until a gesture; resume it so
+      // levels are real instead of a flat zero line. Mic keeps working after.
+      resumeAudio = () => {
+        if (audioCtx && audioCtx.state === 'suspended') {
+          void audioCtx.resume().catch(() => {});
+        }
+      };
+      void resumeAudio();
+      window.addEventListener('pointerdown', resumeAudio);
+      window.addEventListener('keydown', resumeAudio);
+      window.addEventListener('touchstart', resumeAudio, { passive: true });
+
       const source = audioCtx.createMediaStreamSource(micStream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -223,11 +387,15 @@ export function startLiveSoundMonitor(
         const rms = Math.sqrt(sumSq / data.length);
         const pct = Math.min(100, Math.round(rms * 350));
 
-        // Sustained scream / loud distress trigger. Requires several loud
-        // frames + app-level cooldown; does not identify intent or medical cause.
-        if (pct >= 78) {
+        // Sustained loud voice / scream trigger. A sudden very loud onset needs
+        // 200 ms, an ordinary loud shout needs 400 ms. Loudness only - no
+        // keywords, no speaker ID; the app adds the Silent Check on top.
+        if (pct >= 65) {
           if (loudSince === 0) loudSince = now;
-          if (soundTriggerArmed && now - loudSince >= 350) {
+          if (
+            soundTriggerArmed &&
+            (now - loudSince >= 400 || (pct >= 82 && now - loudSince >= 200))
+          ) {
             soundTriggerArmed = false;
             onSoundTrigger?.();
           }
@@ -247,18 +415,28 @@ export function startLiveSoundMonitor(
       rafId = window.requestAnimationFrame(tick);
     })
     .catch(() => {
+      activeSoundCleanup = null;
       onStatusChange?.(false);
     });
 
-  return () => {
+  const cleanup = () => {
     cancelled = true;
+    activeSoundCleanup = null;
     if (rafId) window.cancelAnimationFrame(rafId);
+    if (resumeAudio) {
+      window.removeEventListener('pointerdown', resumeAudio);
+      window.removeEventListener('keydown', resumeAudio);
+      window.removeEventListener('touchstart', resumeAudio);
+    }
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (audioCtx) {
       void audioCtx.close().catch(() => {});
     }
     onStatusChange?.(false);
   };
+
+  activeSoundCleanup = cleanup;
+  return cleanup;
 }
 
 export function startLiveMotionMonitor(handlers: {
