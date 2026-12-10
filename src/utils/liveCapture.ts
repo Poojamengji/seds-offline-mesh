@@ -12,7 +12,10 @@ export function hasValidLiveLocation(
   loc: LiveLocation | null | undefined,
 ): loc is LiveLocation {
   return Boolean(
-    loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng),
+    loc &&
+      Number.isFinite(loc.lat) &&
+      Number.isFinite(loc.lng) &&
+      !(loc.lat === 0 && loc.lng === 0),
   );
 }
 

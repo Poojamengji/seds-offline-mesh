@@ -43,6 +43,7 @@ import {
 import {
   ActiveAudioRecorder,
   captureLiveLocation,
+  hasValidLiveLocation,
   isSoundMonitorActive,
   startAudioCapture,
   startLiveMotionMonitor,
@@ -775,17 +776,16 @@ export default function App() {
       const resolvedLocation =
         liveGps?.source === 'live_gps'
           ? liveGps
-          : await captureLiveLocation(params.telemetry.locationLabel);
-
-      if (!resolvedLocation) {
-        setPhaseState('idle');
-        setCurrentStep(1);
-        setActiveScenarioId(null);
-        setStatusMessage(
-          'Real-time location unavailable. Turn on phone GPS and allow Location permission, then tap the Live GPS chip and try SOS again.',
-        );
-        return;
-      }
+          : (await captureLiveLocation(params.telemetry.locationLabel)) ?? {
+              lat: 0,
+              lng: 0,
+              accuracyM: undefined,
+              source: 'live_gps' as const,
+              label: 'GPS unavailable - permission not granted',
+              updatedAt: new Date().toISOString(),
+              statusNote: 'Location not captured. Turn on GPS and allow Location permission.',
+            };
+      const locationMissing = !hasValidLiveLocation(resolvedLocation);
 
       setLiveLocation(resolvedLocation);
 

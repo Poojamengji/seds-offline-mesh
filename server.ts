@@ -316,12 +316,8 @@ async function startServer() {
     const liveLocation = alert.liveLocation ?? {};
     const lat = Number(liveLocation.lat);
     const lng = Number(liveLocation.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      res.status(400).json({ error: 'Alert does not contain real GPS coordinates.' });
-      return;
-    }
-
-    const mapUrl = `https://maps.google.com/?q=${lat},${lng}`;
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+    const mapUrl = hasCoords ? `https://maps.google.com/?q=${lat},${lng}` : '';
     const profileName = String(alert.profileName ?? 'Protected person');
     const scenarioTitle = String(alert.scenarioTitle ?? 'Real-time SOS');
     const locationLabel = String(liveLocation.label ?? 'Live GPS');
@@ -355,8 +351,8 @@ async function startServer() {
       `Time: ${createdAt}`,
       `What happened: ${whatHappened}`,
       `Location: ${locationLabel}${accuracyNote}`,
-      `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`,
-      `Google Maps: ${mapUrl}`,
+      hasCoords ? `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}` : 'GPS: unavailable (not captured)',
+      hasCoords ? `Google Maps: ${mapUrl}` : 'Google Maps: unavailable',
       voiceNote,
       photoNote,
       chainHash ? `Evidence chain: ${chainHash}` : '',
@@ -373,8 +369,8 @@ async function startServer() {
       <p><strong>Time:</strong> ${escapeHtml(createdAt)}</p>
       <p><strong>What happened:</strong> ${escapeHtml(whatHappened)}</p>
       <p><strong>Location:</strong> ${escapeHtml(locationLabel)}${escapeHtml(accuracyNote)}</p>
-      <p><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
-      <p><a href="${mapUrl}">Open live GPS map</a></p>
+      <p><strong>GPS:</strong> ${hasCoords ? `${lat.toFixed(6)}, ${lng.toFixed(6)}` : 'Unavailable (not captured)'}</p>
+      ${hasCoords ? `<p><a href="${mapUrl}">Open live GPS map</a></p>` : '<p>GPS unavailable - no fabricated coordinates.</p>'}
       <p>${escapeHtml(voiceNote)}</p>
       <p>${escapeHtml(photoNote)}</p>
       ${chainHash ? `<p><strong>Evidence chain:</strong> <code>${escapeHtml(chainHash)}</code></p>` : ''}
