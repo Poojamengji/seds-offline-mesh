@@ -960,15 +960,16 @@ export default function App() {
     const id = createAlertId();
 
     let location = latestRef.current.liveLocation;
-    if (!location || location.source !== 'live_gps') {
-      location = await captureLiveLocation('Covert duress');
-    }
-
-    if (!location) {
-      // Never invent coordinates. Keep the alert local and quiet.
-      setStatusMessage('Alarm stopped. Location not available.');
-      covertDuressBusyRef.current = false;
-      return;
+    if (!location || !hasValidLiveLocation(location)) {
+      location = (await captureLiveLocation('Covert duress')) ?? {
+        lat: 0,
+        lng: 0,
+        accuracyM: undefined,
+        source: 'live_gps' as const,
+        label: 'GPS unavailable - permission not granted',
+        updatedAt: new Date().toISOString(),
+        statusNote: 'Location not captured. Turn on GPS and allow Location permission.',
+      };
     }
 
     const record: SavedAlertRecord = {
