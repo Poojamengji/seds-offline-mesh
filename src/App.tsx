@@ -167,6 +167,18 @@ export default function App() {
   const manualRecorderRef = useRef<ActiveAudioRecorder | null>(null);
   const scenarioRecorderRef = useRef<ActiveAudioRecorder | null>(null);
 
+  // Siren controls. The siren never starts while the mic is capturing voice,
+  // otherwise the speaker output would drown out / contaminate the recording.
+  const ringAlarm = useCallback(() => {
+    startAlarmSiren();
+    setAlarmRinging(true);
+  }, []);
+
+  const silenceAlarm = useCallback(() => {
+    stopAlarmSiren();
+    setAlarmRinging(false);
+  }, []);
+
   const [alerts, setAlerts] = useState<SavedAlertRecord[]>(() => loadSavedAlerts());
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(
     () => loadSavedAlerts()[0]?.id ?? null,
@@ -721,6 +733,10 @@ export default function App() {
       // would silently reuse the first recording.
       setDraftAudioClip(null);
 
+      // Voice is captured and GPS is ready - now start the siren. Ringing any
+      // earlier would be picked up by the microphone.
+      ringAlarm();
+
       const primaryContactSummary =
         contacts.length > 0
           ? contacts
@@ -844,7 +860,7 @@ export default function App() {
         }
       }
     },
-    [],
+    [ringAlarm],
   );
 
   const pendingCheckRef = useRef<{
@@ -864,16 +880,6 @@ export default function App() {
     }
   };
 
-  const ringAlarm = useCallback(() => {
-    startAlarmSiren();
-    setAlarmRinging(true);
-  }, []);
-
-  const silenceAlarm = useCallback(() => {
-    stopAlarmSiren();
-    setAlarmRinging(false);
-  }, []);
-
   const beginLiveDetectionPipeline = useCallback(
     (payload: {
       profileId: PersonProfileId;
@@ -884,8 +890,6 @@ export default function App() {
       silentMode: boolean;
     }) => {
       clearScheduledTimers();
-      // Voice-triggered alerts ring the siren too.
-      ringAlarm();
 
       // Keep a clip that is already recording (e.g. from the shake check).
       // Otherwise grab a short clip, then send without waiting for the 20s cap.
@@ -916,7 +920,7 @@ export default function App() {
 
       void finalizeAlert(payload);
     },
-    [clearScheduledTimers, finalizeAlert, ringAlarm],
+    [clearScheduledTimers, finalizeAlert],
   );
 
   const consumeMotionActionSlot = useCallback((): boolean => {
@@ -996,15 +1000,13 @@ export default function App() {
         if (clip) setDraftAudioClip(clip);
       });
     }
-    // Ring immediately, loudly, until cancelled or sent.
-    ringAlarm();
     pendingCheckRef.current = payload;
     setActiveScenarioId(payload.scenarioId);
     setCurrentStep(3);
     setPhaseState('checking');
     setRemainingSeconds(SILENT_CHECK_SECONDS);
     setStatusMessage(
-      `Danger detected - press "I'm OK" within ${SILENT_CHECK_SECONDS}s or the alert auto-sends to contacts + 112.`,
+      `Listening for your voice - say "help" or wait ${SILENT_CHECK_SECONDS}s. The alert auto-sends unless you press "I'm OK".`,
     );
 
     const deadline = now + SILENT_CHECK_SECONDS * 1000;
@@ -1293,10 +1295,6 @@ export default function App() {
   };
 
   const handleVoiceDangerDetected = () => {
-    // While the 20s "I'm OK" window is open the siren is playing; the mic can
-    // hear the siren itself. Do not treat that echo as a scream. Spoken
-    // distress phrases still escalate instantly (see keyword handler).
-    if (latestRef.current.phaseState === 'checking') return;
     if (!consumeMotionActionSlot()) return;
 
     const prof = latestRef.current.activeProfile;
@@ -1484,7 +1482,6 @@ export default function App() {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
-    ringAlarm();
 
     if (autoRecordAudio && !draftAudioClip) {
       setIsRecordingNow(true);
@@ -1981,11 +1978,12 @@ export default function App() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-900">
-                  Emergency detected - alarm ringing - SOS in {remainingSeconds}s
+                  Listening for your voice - SOS in {remainingSeconds}s
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-slate-600">
-                  Mic is recording voice. Press nothing and GPS + voice auto-send
-                  to contacts and 112 (demo).
+                  Mic is recording now. Say &quot;help&quot; or scream and the alert
+                  sends instantly. Stay silent and GPS + voice auto-send to
+                  contacts and 112 (demo). The alarm rings when the alert fires.
                 </p>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                   <div

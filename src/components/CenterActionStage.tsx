@@ -499,7 +499,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-medium text-slate-700">
               {phaseState === 'checking' && currentStep === 3 && isPrankGuardCheck
-                ? `Auto-SOS in ${remainingSeconds}s - press "I'm OK" to cancel, otherwise contacts + 112 are alerted.`
+                ? `Listening for your voice - auto-SOS in ${remainingSeconds}s. Press "I'm OK" to cancel.`
                 : phaseState === 'alert_sent' && !isConnected
                   ? 'Saved offline with GPS & audio.'
                   : statusMessage}
