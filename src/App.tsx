@@ -168,6 +168,8 @@ export default function App() {
   const [guardianUrl, setGuardianUrl] = useState<string | null>(null);
   const [guardianBusy, setGuardianBusy] = useState<boolean>(false);
   const guardianTokenRef = useRef<string | null>(null);
+
+  const [view, setView] = useState<'protect' | 'people' | 'alerts'>('protect');
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -2161,31 +2163,33 @@ export default function App() {
 
           <nav
             aria-label="Workspace sections"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200/90"
+            className="hidden md:flex items-center gap-2 text-sm font-medium"
           >
+            {([
+              { id: 'protect', label: 'Protect' },
+              { id: 'people', label: 'People & Setup' },
+              { id: 'alerts', label: alerts.length > 0 ? `Alerts (${alerts.length})` : 'Alerts & Evidence' },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setView(item.id)}
+                className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  view === item.id
+                    ? 'bg-white/18 text-white border border-white/25'
+                    : 'text-slate-200/90 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
             <a
-              href="#setup"
-              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              href="/dashboard"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg text-slate-200/90 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
             >
-              People &amp; Setup
-            </a>
-            <a
-              href="#scenarios"
-              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Live Protection
-            </a>
-            <a
-              href="#alert-cards"
-              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Alert Message
-            </a>
-            <a
-              href="#offline-safety"
-              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Real-Time Mesh
+              Dashboard
             </a>
           </nav>
 
@@ -2243,9 +2247,94 @@ export default function App() {
           />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Obsidian Control Rail */}
-          <div className="lg:col-span-3">
+        {/* Mobile tabs */}
+        <div className="md:hidden mb-4 grid grid-cols-3 gap-2">
+          {([
+            { id: 'protect', label: 'Protect' },
+            { id: 'people', label: 'People' },
+            { id: 'alerts', label: 'Alerts' },
+          ] as const).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setView(item.id)}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                view === item.id
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                  : 'bg-white/70 text-slate-700 border-white/70'
+              }`}
+            >
+              {item.label}
+              {item.id === 'alerts' && alerts.length > 0 ? ` (${alerts.length})` : ''}
+            </button>
+          ))}
+        </div>
+
+        {view === 'protect' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7">
+              <CenterActionStage
+                activeProfile={activeProfile}
+                bannerTitle={bannerTitle}
+                bannerTone={bannerTone}
+                liveSensors={liveSensors}
+                liveLocation={liveLocation}
+                onTriggerRealSosNow={handleTriggerRealSosNow}
+                activeScenarioId={activeScenarioId}
+                onSelectScenario={handleSelectScenario}
+                shakeSettings={shakeSettings}
+                onChangeShakeSettings={setShakeSettings}
+                currentStep={currentStep}
+                phaseState={phaseState}
+                statusMessage={statusMessage}
+                silentMode={silentMode}
+                isConnected={isConnected}
+                remainingSeconds={remainingSeconds}
+                isPrankGuardCheck={pendingCheckRef.current !== null}
+                micNote={micNote}
+                falseAlarmClearedCount={falseAlarmClearedCount}
+                onImOkayCancel={handleImOkayCancel}
+                onSendHelpNow={handleSendHelpNow}
+              />
+            </div>
+            <div className="lg:col-span-5 space-y-4">
+              <SafetyToolsPanel
+                walkHomeActive={walkHomeDeadline !== null}
+                walkHomeRemaining={walkHomeRemaining}
+                onStartWalkHome={startWalkHome}
+                onWalkHomeSafe={handleWalkHomeSafe}
+                onFakeCall={() => setFakeCallOpen(true)}
+                cameraReady={cameraReady}
+                cameraBusy={cameraBusy}
+                onEnableCamera={() => void handleEnableCamera()}
+                guardianUrl={guardianUrl}
+                guardianBusy={guardianBusy}
+                onCreateGuardianLink={() => void handleCreateGuardianLink()}
+              />
+              <div className="glass-panel rounded-2xl border border-white/60 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">Protecting</p>
+                    <p className="text-sm font-bold text-slate-900">{activeProfile.displayName}</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {activeContacts.length} contact(s) · {isConnected ? 'Internet on' : 'Offline mesh'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setView('people')}
+                    className="px-3 py-2 text-xs font-semibold rounded-lg bg-white/75 border border-white/70 text-slate-800 hover:border-teal-400 cursor-pointer"
+                  >
+                    People & setup
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {view === 'people' && (
+          <div className="max-w-3xl">
             <LeftControlRail
               profiles={profiles}
               selectedProfileId={activeProfile.id}
@@ -2272,50 +2361,11 @@ export default function App() {
               isRecordingNow={isRecordingNow}
               draftAudioClip={draftAudioClip}
             />
-            <SafetyToolsPanel
-              walkHomeActive={walkHomeDeadline !== null}
-              walkHomeRemaining={walkHomeRemaining}
-              onStartWalkHome={startWalkHome}
-              onWalkHomeSafe={handleWalkHomeSafe}
-              onFakeCall={() => setFakeCallOpen(true)}
-              cameraReady={cameraReady}
-              cameraBusy={cameraBusy}
-              onEnableCamera={() => void handleEnableCamera()}
-              guardianUrl={guardianUrl}
-              guardianBusy={guardianBusy}
-              onCreateGuardianLink={() => void handleCreateGuardianLink()}
-            />
           </div>
+        )}
 
-          {/* Center Real-Time Guard + Situations + 4-Step Pipeline */}
-          <div className="lg:col-span-5">
-            <CenterActionStage
-              activeProfile={activeProfile}
-              bannerTitle={bannerTitle}
-              bannerTone={bannerTone}
-              liveSensors={liveSensors}
-              liveLocation={liveLocation}
-              onTriggerRealSosNow={handleTriggerRealSosNow}
-              activeScenarioId={activeScenarioId}
-              onSelectScenario={handleSelectScenario}
-              shakeSettings={shakeSettings}
-              onChangeShakeSettings={setShakeSettings}
-              currentStep={currentStep}
-              phaseState={phaseState}
-              statusMessage={statusMessage}
-              silentMode={silentMode}
-              isConnected={isConnected}
-              remainingSeconds={remainingSeconds}
-              isPrankGuardCheck={pendingCheckRef.current !== null}
-              micNote={micNote}
-              falseAlarmClearedCount={falseAlarmClearedCount}
-              onImOkayCancel={handleImOkayCancel}
-              onSendHelpNow={handleSendHelpNow}
-            />
-          </div>
-
-          {/* Right Live Alert Message & Real-Time/Offline Mesh */}
-          <div className="lg:col-span-4">
+        {view === 'alerts' && (
+          <div className="max-w-4xl">
             <RightOutputFeed
               profiles={profiles}
               alerts={alerts}
@@ -2331,7 +2381,7 @@ export default function App() {
               onRefreshSummary={handleRefreshSummary}
             />
           </div>
-        </div>
+        )}
       </main>
 
       {phaseState === 'checking' && pendingCheckRef.current !== null && (
