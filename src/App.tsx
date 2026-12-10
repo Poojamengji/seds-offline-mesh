@@ -344,6 +344,29 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveSensors.isArmed]);
 
+  // Request mic automatically on first user gesture; no separate Record button.
+  useEffect(() => {
+    if (!autoRecordAudio || liveSensors.micActive) return;
+
+    const requestMicOnce = () => {
+      void handleRequestMicrophone();
+    };
+
+    window.addEventListener('click', requestMicOnce, { once: true });
+    window.addEventListener('keydown', requestMicOnce, { once: true });
+    window.addEventListener('touchend', requestMicOnce, {
+      once: true,
+      passive: true,
+    });
+
+    return () => {
+      window.removeEventListener('click', requestMicOnce);
+      window.removeEventListener('keydown', requestMicOnce);
+      window.removeEventListener('touchend', requestMicOnce);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRecordAudio, liveSensors.micActive]);
+
   // Real-time WebSocket mesh sync
   useEffect(() => {
     const handleInbound = (msg: MeshInboundMessage) => {
@@ -1075,6 +1098,31 @@ export default function App() {
     });
   };
 
+  const handleVoiceDangerDetected = () => {
+    if (!consumeMotionActionSlot()) return;
+
+    const prof = latestRef.current.activeProfile;
+    setStatusMessage('Sustained scream / loud distress detected - sending real-time SOS...');
+    beginLiveDetectionPipeline({
+      profileId: prof.id,
+      scenarioId: 'live_sos',
+      scenarioTitle: 'Scream / Loud Distress Detected',
+      telemetry: {
+        ...prof.defaultTelemetry,
+        impactG: liveSensors.liveImpactG ?? 0,
+        tiltAngleDeg: liveSensors.liveTiltDeg ?? 0,
+        locationLabel: liveLocation?.label ?? '',
+        areaNote:
+          liveLocation?.accuracyM !== undefined
+            ? `Real-time GPS accuracy ±${liveLocation.accuracyM}m`
+            : '',
+      },
+      plainRiskReason:
+        'Real-time microphone detected sustained loud or screaming voice; no button press was required.',
+      silentMode: latestRef.current.silentMode,
+    });
+  };
+
   const startLiveGuard = async ({ userGesture }: { userGesture: boolean }) => {
     if (guardStartingRef.current) return;
     if (liveSensors.isArmed) return;
@@ -1135,6 +1183,7 @@ export default function App() {
         (active) => {
           setLiveSensors((prev) => ({ ...prev, micActive: active }));
         },
+        handleVoiceDangerDetected,
       );
       cleanups.push(stopSound);
 

@@ -174,12 +174,15 @@ export function watchLiveLocation(
 export function startLiveSoundMonitor(
   onLevel: (levelPct: number) => void,
   onStatusChange?: (active: boolean) => void,
+  onSoundTrigger?: () => void,
 ): () => void {
   let cancelled = false;
   let stream: MediaStream | null = null;
   let audioCtx: AudioContext | null = null;
   let rafId = 0;
   let lastEmit = 0;
+  let loudSince = 0;
+  let soundTriggerArmed = true;
 
   if (
     typeof navigator === 'undefined' ||
@@ -219,6 +222,19 @@ export function startLiveSoundMonitor(
         }
         const rms = Math.sqrt(sumSq / data.length);
         const pct = Math.min(100, Math.round(rms * 350));
+
+        // Sustained scream / loud distress trigger. Requires several loud
+        // frames + app-level cooldown; does not identify intent or medical cause.
+        if (pct >= 78) {
+          if (loudSince === 0) loudSince = now;
+          if (soundTriggerArmed && now - loudSince >= 350) {
+            soundTriggerArmed = false;
+            onSoundTrigger?.();
+          }
+        } else {
+          loudSince = 0;
+          if (pct < 35) soundTriggerArmed = true;
+        }
 
         if (now - lastEmit > 120) {
           lastEmit = now;
@@ -386,3 +402,4 @@ export function startAudioCapture(maxDurationMs = 20_000): ActiveAudioRecorder {
 
   return { stop, promise };
 }
+
