@@ -35,8 +35,6 @@ interface CapabilityBarProps {
   onStartWalkHome: (seconds: number) => void;
   onFakeCall: () => void;
   alarmRinging: boolean;
-  view: 'protect' | 'people' | 'alerts';
-  onChangeView: (view: 'protect' | 'people' | 'alerts') => void;
 }
 
 interface ChipProps {
@@ -151,8 +149,6 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
   onStartWalkHome,
   onFakeCall,
   alarmRinging,
-  view,
-  onChangeView,
 }) => {
   const hasFix =
     liveLocation !== null &&
@@ -174,19 +170,7 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
           </span>
-          <label className="inline-flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">View</span>
-            <select
-              value={view}
-              onChange={(e) => onChangeView(e.target.value as 'protect' | 'people' | 'alerts')}
-              className="rounded-lg border border-white/70 bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500 cursor-pointer"
-              aria-label="Switch view"
-            >
-              <option value="protect">Protect</option>
-              <option value="people">People</option>
-              <option value="alerts">Alerts</option>
-            </select>
-          </label>
+          <span className="text-[11px] font-semibold text-slate-700">Live system status</span>
           {alarmRinging && (
             <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
               <Siren className="h-3 w-3" aria-hidden="true" />

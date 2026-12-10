@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { RotateCcw, ShieldAlert, BellRing } from 'lucide-react';
+import { RotateCcw, ShieldAlert, BellRing, Shield, Users, Bell, LayoutDashboard, Menu, X, ChevronDown } from 'lucide-react';
 import { CapabilityBar } from './components/CapabilityBar';
 import { CenterActionStage, HoldToCancelButton } from './components/CenterActionStage';
 import { FakeCallOverlay } from './components/FakeCallOverlay';
@@ -170,6 +170,7 @@ export default function App() {
   const guardianTokenRef = useRef<string | null>(null);
 
   const [view, setView] = useState<'protect' | 'people' | 'alerts'>('protect');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -2126,8 +2127,7 @@ export default function App() {
 
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(165deg,#0b3b3a_0%,#0f5f5a_14%,#2f8f86_32%,#8fd8ce_52%,#d9f2ec_72%,#f0f8f6_100%)] bg-cover text-slate-900 flex flex-col relative">
-      {/* Atmospheric ambient glows */}
+    <div className="min-h-screen bg-[linear-gradient(165deg,#0b3b3a_0%,#0f5f5a_14%,#2f8f86_32%,#8fd8ce_52%,#d9f2ec_72%,#f0f8f6_100%)] text-slate-900">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-0"
@@ -2137,214 +2137,273 @@ export default function App() {
         }}
       />
 
-      {/* Clean 3-Zone Top Bar */}
-      <header className="bg-gradient-to-r from-[#062f2f]/95 via-[#075056]/90 to-[#115e59]/88 backdrop-blur-2xl border-b border-white/15 sticky top-0 z-30 shadow-[0_14px_34px_-18px_rgba(15,36,66,0.75)]">
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-teal-400/0 via-teal-300/90 to-emerald-300/0" aria-hidden="true" />
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
-          <a
-            href="#top"
-            className="inline-flex items-center gap-3 text-lg font-bold tracking-wider whitespace-nowrap shrink-0"
-          >
-            <div className="w-11 h-11 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-[0_0_0_1px_rgba(103,232,249,0.35),0_10px_24px_-8px_rgba(20,184,166,0.75)]">
-              <img
-                src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
-                alt="SEDS Logo"
-                className="w-full h-full object-contain"
-              />
+      <div className="relative z-10 min-h-screen md:flex">
+        {/* Sidebar */}
+        <aside className="md:w-64 md:shrink-0 bg-[#062f2f]/95 backdrop-blur-2xl border-b md:border-b-0 md:border-r border-white/10 text-white md:sticky md:top-0 md:h-screen">
+          <div className="px-4 py-4 flex items-center justify-between gap-3 border-b border-white/10">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-[0_0_0_1px_rgba(103,232,249,0.35),0_10px_24px_-8px_rgba(20,184,166,0.75)]">
+                <img
+                  src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_3.11.18_PM_b60b2e40.jpeg"
+                  alt="SEDS Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="text-lg font-bold tracking-wider leading-none">
+                  <span className="text-white">SE</span><span className="text-teal-200">DS</span>
+                </div>
+                <div className="text-[10px] text-teal-100/70 mt-1">Silent Emergency Detection</div>
+              </div>
             </div>
-            <span>
-              <span className="text-white">SE</span>
-              <span className="text-teal-200">DS</span>
-            </span>
-            <span className="hidden sm:inline-flex ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-400/15 text-teal-50 border border-teal-300/25 tracking-normal">
-              Live Safety Console
-            </span>
-          </a>
-
-          <nav aria-label="Workspace sections" className="hidden md:flex items-center gap-2 text-sm font-medium">
-            <a
-              href="/dashboard"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg text-slate-200/90 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
-            >
-              Dashboard
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {currentUser?.emailVerified && (
-              <span className="hidden sm:inline text-xs font-medium text-teal-50/90 max-w-[200px] truncate">
-                Cloud sync: {currentUser.displayName || currentUser.email}
-              </span>
-            )}
-
-            <a
-              href="/dashboard"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap shadow-sm"
-            >
-              Dashboard
-            </a>
             <button
               type="button"
-              onClick={handleResetDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white/10 border border-white/15 text-white cursor-pointer"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
             >
-              <RotateCcw className="w-3.5 h-3.5 text-teal-50" aria-hidden="true" />
-              Reset Alerts
+              {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
-        </div>
-      </header>
 
-      <main
-        id="top"
-        className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5"
-      >
-        <div className="mb-4">
-          <CapabilityBar
-            liveSensors={liveSensors}
-            liveLocation={liveLocation}
-            isFetchingGps={isFetchingGps}
-            isConnected={isConnected}
-            connectedDevices={connectedDevices}
-            onRequestMicrophone={() => void handleRequestMicrophone()}
-            onRequestLocation={() => void handleRequestLocation()}
-            cameraReady={cameraReady}
-            cameraBusy={cameraBusy}
-            onEnableCamera={() => void handleEnableCamera()}
-            guardianUrl={guardianUrl}
-            guardianBusy={guardianBusy}
-            onCreateGuardianLink={() => void handleCreateGuardianLink()}
-            walkHomeActive={walkHomeDeadline !== null}
-            walkHomeRemaining={walkHomeRemaining}
-            onStartWalkHome={startWalkHome}
-            onFakeCall={() => setFakeCallOpen(true)}
-            alarmRinging={alarmRinging}
-            view={view}
-            onChangeView={setView}
-          />
-        </div>
+          <div className={`${menuOpen ? 'block' : 'hidden'} md:block px-3 py-3`}>
+            <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-100/50">Workspace</div>
+            <nav className="space-y-1" aria-label="Main navigation">
+              {([
+                { id: 'protect' as const, label: 'Protect', desc: 'SOS & live guard', icon: Shield },
+                { id: 'people' as const, label: 'People', desc: 'Contacts & setup', icon: Users },
+                { id: 'alerts' as const, label: 'Alerts', desc: 'Evidence & messages', icon: Bell },
+              ]).map((item) => {
+                const Icon = item.icon;
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => { setView(item.id); setMenuOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left transition-colors cursor-pointer ${active ? 'bg-teal-400/18 border border-teal-300/25 text-white' : 'text-slate-200/85 hover:bg-white/8 hover:text-white border border-transparent'}`}
+                  >
+                    <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${active ? 'bg-teal-400/20 text-teal-100' : 'bg-white/8 text-slate-300'}`}>
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{item.label}</span>
+                      <span className="block text-[11px] text-slate-300/70">{item.desc}</span>
+                    </span>
+                    {item.id === 'alerts' && alerts.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/90 text-white">{alerts.length}</span>
+                    )}
+                    {active && <span className="w-1.5 h-1.5 rounded-full bg-teal-300" aria-hidden="true" />}
+                  </button>
+                );
+              })}
 
+              <a
+                href="/dashboard"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left transition-colors text-slate-200/85 hover:bg-white/8 hover:text-white border border-transparent"
+              >
+                <span className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-white/8 text-slate-300">
+                  <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">Dashboard</span>
+                  <span className="block text-[11px] text-slate-300/70">Responder view</span>
+                </span>
+              </a>
+            </nav>
 
+            <div className="mt-4 mx-1 rounded-xl bg-white/6 border border-white/10 p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-100/55">Protected person</div>
+              <div className="mt-1 text-sm font-semibold text-white truncate">{activeProfile.displayName}</div>
+              <div className="mt-1 text-[11px] text-slate-300/75">{activeContacts.length} contact(s) · {isConnected ? 'Internet on' : 'Offline mesh'}</div>
+              <button
+                type="button"
+                onClick={() => { setView('people'); setMenuOpen(false); }}
+                className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-200 hover:text-white cursor-pointer"
+              >
+                Manage people <ChevronDown className="w-3 h-3 -rotate-90" aria-hidden="true" />
+              </button>
+            </div>
 
-        {view === 'protect' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-7">
-              <CenterActionStage
-                activeProfile={activeProfile}
-                bannerTitle={bannerTitle}
-                bannerTone={bannerTone}
+            <div className="mt-4 px-1 space-y-2">
+              {currentUser?.emailVerified && (
+                <div className="text-[11px] text-teal-100/70 truncate">Cloud: {currentUser.displayName || currentUser.email}</div>
+              )}
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white/85 border border-white/70 rounded-lg hover:bg-white transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset Alerts
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main */}
+        <div className="flex-1 min-w-0">
+          <header className="sticky top-0 z-20 bg-[#0a3f3d]/70 backdrop-blur-xl border-b border-white/10">
+            <div className="px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-100/60">SEDS workspace</div>
+                <h1 className="text-lg sm:text-xl font-bold text-white">
+                  {view === 'protect' ? 'Protection' : view === 'people' ? 'People & Setup' : 'Alerts & Evidence'}
+                </h1>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${isConnected ? 'bg-emerald-400/15 text-emerald-50 border-emerald-300/25' : 'bg-amber-400/15 text-amber-50 border-amber-300/25'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-300' : 'bg-amber-300'}`} />
+                  {isConnected ? 'Online' : 'Offline mesh'}
+                </span>
+              </div>
+            </div>
+          </header>
+
+          <main id="top" className="px-4 sm:px-6 py-5 max-w-[1400px]">
+            <div className="mb-4">
+              <CapabilityBar
                 liveSensors={liveSensors}
                 liveLocation={liveLocation}
-                onTriggerRealSosNow={handleTriggerRealSosNow}
-                activeScenarioId={activeScenarioId}
-                onSelectScenario={handleSelectScenario}
-                shakeSettings={shakeSettings}
-                onChangeShakeSettings={setShakeSettings}
-                currentStep={currentStep}
-                phaseState={phaseState}
-                statusMessage={statusMessage}
-                silentMode={silentMode}
+                isFetchingGps={isFetchingGps}
                 isConnected={isConnected}
-                remainingSeconds={remainingSeconds}
-                isPrankGuardCheck={pendingCheckRef.current !== null}
-                micNote={micNote}
-                falseAlarmClearedCount={falseAlarmClearedCount}
-                onImOkayCancel={handleImOkayCancel}
-                onSendHelpNow={handleSendHelpNow}
-              />
-            </div>
-            <div className="lg:col-span-5 space-y-4">
-              <SafetyToolsPanel
-                walkHomeActive={walkHomeDeadline !== null}
-                walkHomeRemaining={walkHomeRemaining}
-                onStartWalkHome={startWalkHome}
-                onWalkHomeSafe={handleWalkHomeSafe}
-                onFakeCall={() => setFakeCallOpen(true)}
+                connectedDevices={connectedDevices}
+                onRequestMicrophone={() => void handleRequestMicrophone()}
+                onRequestLocation={() => void handleRequestLocation()}
                 cameraReady={cameraReady}
                 cameraBusy={cameraBusy}
                 onEnableCamera={() => void handleEnableCamera()}
                 guardianUrl={guardianUrl}
                 guardianBusy={guardianBusy}
                 onCreateGuardianLink={() => void handleCreateGuardianLink()}
+                walkHomeActive={walkHomeDeadline !== null}
+                walkHomeRemaining={walkHomeRemaining}
+                onStartWalkHome={startWalkHome}
+                onFakeCall={() => setFakeCallOpen(true)}
+                alarmRinging={alarmRinging}
               />
-              <div className="glass-panel rounded-2xl border border-white/60 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-800">Protecting</p>
-                    <p className="text-sm font-bold text-slate-900">{activeProfile.displayName}</p>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
-                      {activeContacts.length} contact(s) · {isConnected ? 'Internet on' : 'Offline mesh'}
-                    </p>
+            </div>
+
+            {view === 'protect' && (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                <div className="xl:col-span-7">
+                  <CenterActionStage
+                    activeProfile={activeProfile}
+                    bannerTitle={bannerTitle}
+                    bannerTone={bannerTone}
+                    liveSensors={liveSensors}
+                    liveLocation={liveLocation}
+                    onTriggerRealSosNow={handleTriggerRealSosNow}
+                    activeScenarioId={activeScenarioId}
+                    onSelectScenario={handleSelectScenario}
+                    shakeSettings={shakeSettings}
+                    onChangeShakeSettings={setShakeSettings}
+                    currentStep={currentStep}
+                    phaseState={phaseState}
+                    statusMessage={statusMessage}
+                    silentMode={silentMode}
+                    isConnected={isConnected}
+                    remainingSeconds={remainingSeconds}
+                    isPrankGuardCheck={pendingCheckRef.current !== null}
+                    micNote={micNote}
+                    falseAlarmClearedCount={falseAlarmClearedCount}
+                    onImOkayCancel={handleImOkayCancel}
+                    onSendHelpNow={handleSendHelpNow}
+                  />
+                </div>
+                <div className="xl:col-span-5 space-y-4">
+                  <SafetyToolsPanel
+                    walkHomeActive={walkHomeDeadline !== null}
+                    walkHomeRemaining={walkHomeRemaining}
+                    onStartWalkHome={startWalkHome}
+                    onWalkHomeSafe={handleWalkHomeSafe}
+                    onFakeCall={() => setFakeCallOpen(true)}
+                    cameraReady={cameraReady}
+                    cameraBusy={cameraBusy}
+                    onEnableCamera={() => void handleEnableCamera()}
+                    guardianUrl={guardianUrl}
+                    guardianBusy={guardianBusy}
+                    onCreateGuardianLink={() => void handleCreateGuardianLink()}
+                  />
+                  <div className="glass-panel rounded-2xl border border-white/60 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-800">Protecting</p>
+                        <p className="text-sm font-bold text-slate-900">{activeProfile.displayName}</p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {activeContacts.length} contact(s) · {isConnected ? 'Internet on' : 'Offline mesh'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setView('people')}
+                        className="px-3 py-2 text-xs font-semibold rounded-lg bg-white/75 border border-white/70 text-slate-800 hover:border-teal-400 cursor-pointer"
+                      >
+                        Manage people
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setView('people')}
-                    className="px-3 py-2 text-xs font-semibold rounded-lg bg-white/75 border border-white/70 text-slate-800 hover:border-teal-400 cursor-pointer"
-                  >
-                    People & setup
-                  </button>
                 </div>
               </div>
-            </div>
-          </div>
-        )}
+            )}
 
-        {view === 'people' && (
-          <div className="max-w-3xl">
-            <LeftControlRail
-              profiles={profiles}
-              selectedProfileId={activeProfile.id}
-              onSelectProfile={handleSelectProfile}
-              onAddProfile={handleAddProfile}
-              onDeleteProfile={handleDeleteProfile}
-              activeProfile={activeProfile}
-              contactsByProfile={contactsByProfile}
-              contacts={activeContacts}
-              onAddContact={handleAddContact}
-              onRemoveContact={handleRemoveContact}
-              isConnected={isConnected}
-              onToggleInternet={handleToggleInternet}
-              silentMode={silentMode}
-              onToggleSilentMode={() => setSilentMode((prev) => !prev)}
-              liveLocation={liveLocation}
-              isFetchingGps={isFetchingGps}
-              onRequestLocation={() => void handleRequestLocation()}
-              onRequestMicrophone={() => void handleRequestMicrophone()}
-              onRefreshGps={() => void handleShareGpsToContact()}
-              onShareGpsToContact={(contact) => void handleShareGpsToContact(contact)}
-              autoRecordAudio={autoRecordAudio}
-              onToggleAutoRecordAudio={setAutoRecordAudio}
-              isRecordingNow={isRecordingNow}
-              draftAudioClip={draftAudioClip}
-            />
-          </div>
-        )}
+            {view === 'people' && (
+              <div className="max-w-3xl">
+                <LeftControlRail
+                  profiles={profiles}
+                  selectedProfileId={activeProfile.id}
+                  onSelectProfile={handleSelectProfile}
+                  onAddProfile={handleAddProfile}
+                  onDeleteProfile={handleDeleteProfile}
+                  activeProfile={activeProfile}
+                  contactsByProfile={contactsByProfile}
+                  contacts={activeContacts}
+                  onAddContact={handleAddContact}
+                  onRemoveContact={handleRemoveContact}
+                  isConnected={isConnected}
+                  onToggleInternet={handleToggleInternet}
+                  silentMode={silentMode}
+                  onToggleSilentMode={() => setSilentMode((prev) => !prev)}
+                  liveLocation={liveLocation}
+                  isFetchingGps={isFetchingGps}
+                  onRequestLocation={() => void handleRequestLocation()}
+                  onRequestMicrophone={() => void handleRequestMicrophone()}
+                  onRefreshGps={() => void handleShareGpsToContact()}
+                  onShareGpsToContact={(contact) => void handleShareGpsToContact(contact)}
+                  autoRecordAudio={autoRecordAudio}
+                  onToggleAutoRecordAudio={setAutoRecordAudio}
+                  isRecordingNow={isRecordingNow}
+                  draftAudioClip={draftAudioClip}
+                />
+              </div>
+            )}
 
-        {view === 'alerts' && (
-          <div className="max-w-4xl">
-            <RightOutputFeed
-              profiles={profiles}
-              alerts={alerts}
-              selectedAlertId={selectedAlertId}
-              onSelectAlert={setSelectedAlertId}
-              isConnected={isConnected}
-              wsSynced={wsSynced}
-              connectedDevices={connectedDevices}
-              isAutoReplaying={isAutoReplaying}
-              onPassToNextNode={handlePassToNextNode}
-              onPassAllOffline={handlePassAllOffline}
-              onAutoReplayP2P={handleAutoReplayP2P}
-              onRefreshSummary={handleRefreshSummary}
-            />
-          </div>
-        )}
-      </main>
+            {view === 'alerts' && (
+              <div className="max-w-4xl">
+                <RightOutputFeed
+                  profiles={profiles}
+                  alerts={alerts}
+                  selectedAlertId={selectedAlertId}
+                  onSelectAlert={setSelectedAlertId}
+                  isConnected={isConnected}
+                  wsSynced={wsSynced}
+                  connectedDevices={connectedDevices}
+                  isAutoReplaying={isAutoReplaying}
+                  onPassToNextNode={handlePassToNextNode}
+                  onPassAllOffline={handlePassAllOffline}
+                  onAutoReplayP2P={handleAutoReplayP2P}
+                  onRefreshSummary={handleRefreshSummary}
+                />
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
 
-      {phaseState === 'checking' && pendingCheckRef.current !== null && (
+{phaseState === 'checking' && pendingCheckRef.current !== null && (
         <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4 pointer-events-none">
           <div className="pointer-events-auto w-full max-w-md rounded-2xl glass-panel border border-amber-300/70 p-4">
             <div className="flex items-start gap-3">
