@@ -6,6 +6,7 @@ import {
   Link2,
   PhoneCall,
   ShieldCheck,
+  Siren,
   Timer,
 } from 'lucide-react';
 
@@ -202,6 +203,22 @@ export const SafetyToolsPanel: React.FC<SafetyToolsPanelProps> = ({
             {guardianBusy ? 'Creating link…' : 'Create Live Guardian Link'}
           </button>
         )}
+
+        <div className="rounded-xl bg-red-50/70 border border-red-200/80 px-3 py-2.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-red-800">
+            <Siren className="w-3.5 h-3.5" aria-hidden="true" />
+            Covert duress
+            <span className="rounded-sm bg-red-600 px-1 py-0.5 text-[8px] leading-none text-white">
+              NEW
+            </span>
+          </div>
+          <p className="text-[10px] leading-snug text-red-900/80">
+            If someone forces you to stop the alarm, tap the red siren button
+            <strong> three times quickly</strong>. The siren stops — and a silent
+            duress alert with your live GPS and evidence chain goes to your
+            contacts, so the cancel never really stops help.
+          </p>
+        </div>
       </div>
     </div>
   );

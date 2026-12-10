@@ -8,6 +8,7 @@ import {
   ExternalLink,
   EyeOff,
   FileDown,
+  Fingerprint,
   Mail,
   MapPin,
   MessageSquare,
@@ -33,6 +34,7 @@ import {
 } from '../utils/liveCapture';
 import { resolveProfileFromList } from '../utils/meshStorage';
 import { downloadIncidentReport } from '../utils/incidentReport';
+import { shortHash } from '../utils/evidenceChain';
 import { SafeImage } from './SafeImage';
 
 interface RightOutputFeedProps {
@@ -231,6 +233,23 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                               Silent
                             </span>
                           </>
+                        )}
+                        {activeAlert.chainHash && (
+                          <>
+                            <span className="text-slate-600" aria-hidden="true">·</span>
+                            <span
+                              className="inline-flex items-center gap-1 font-medium text-teal-700"
+                              title={`SHA-256 evidence chain: ${activeAlert.chainHash}`}
+                            >
+                              <Fingerprint className="w-3.5 h-3.5" aria-hidden="true" />
+                              Chain {shortHash(activeAlert.chainHash)}
+                            </span>
+                          </>
+                        )}
+                        {activeAlert.covert && (
+                          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                            Covert duress
+                          </span>
                         )}
                       </div>
                       <span className="inline-flex items-center gap-1 text-slate-500">

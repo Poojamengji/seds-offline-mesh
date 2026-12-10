@@ -53,6 +53,15 @@ export function downloadIncidentReport(alert: SavedAlertRecord): void {
       ? `  Photo       : attached (${alert.photo.width}x${alert.photo.height}, ${alert.photo.mimeType})`
       : '  Photo       : not captured',
     '',
+    'EVIDENCE CHAIN',
+    `  This alert  : ${alert.chainHash ?? 'not recorded'}`,
+    `  Previous    : ${alert.prevHash ?? 'genesis (first alert)'}`,
+    '  Each alert is SHA-256 linked to the previous one, so a changed record',
+    '  breaks the chain and is detectable.',
+    alert.covert
+      ? '  COVERT ALERT: the alarm was stopped with the duress gesture.'
+      : '',
+    '',
     'PEOPLE NOTIFIED',
     contacts ? `  ${contacts}` : '  No contacts configured.',
     '',

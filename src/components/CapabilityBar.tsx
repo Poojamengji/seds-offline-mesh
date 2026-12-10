@@ -155,17 +155,6 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
     Number.isFinite(liveLocation.lat) &&
     Number.isFinite(liveLocation.lng);
 
-  const armedCount = [
-    liveSensors.isArmed,
-    liveSensors.micActive,
-    hasFix,
-    connectedDevices > 0,
-    cameraReady,
-    Boolean(guardianUrl),
-    walkHomeActive,
-    true, // Fake Call is always available
-  ].filter(Boolean).length;
-
   const impact = liveSensors.liveImpactG ?? 0;
   const sound = Math.round(liveSensors.ambientSoundPct ?? 0);
   const impactPct = Math.min(100, Math.round((impact / 3) * 100));
@@ -186,7 +175,7 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
           </span>
           <span className="hidden xs:inline-flex sm:inline-flex items-center gap-1 rounded-full bg-teal-600/10 border border-teal-600/25 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-teal-800">
             <Check className="h-2.5 w-2.5" aria-hidden="true" />
-            {armedCount} live
+            10 systems
           </span>
           {alarmRinging && (
             <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -224,7 +213,7 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto px-3 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex gap-2 overflow-x-auto px-3 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:overflow-visible">
         <CapabilityChip
           icon={<Radar className="h-4 w-4" aria-hidden="true" />}
           label="Shake Guard"
@@ -331,6 +320,14 @@ export const CapabilityBar: React.FC<CapabilityBarProps> = ({
           value="From any alert card"
           tone="on"
           title="Download a plain-text report for police / campus security"
+        />
+        <CapabilityChip
+          icon={<Siren className="h-4 w-4" aria-hidden="true" />}
+          label="Covert Duress"
+          value="Triple-tap alarm off"
+          tone="on"
+          isNew
+          title="Forced to stop the alarm? Triple-tap the red button - the siren stops, help is still called silently."
         />
       </div>
     </section>

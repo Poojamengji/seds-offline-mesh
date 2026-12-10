@@ -75,6 +75,7 @@ import {
   unlockAlarmAudio,
 } from './utils/alarmSiren';
 import { captureEvidencePhoto, isCameraPrimed, prepareCamera } from './utils/evidencePhoto';
+import { buildAlertChainHash } from './utils/evidenceChain';
 import { unlockRingtoneAudio } from './utils/ringTone';
 import {
   loadShakeSettings,
@@ -843,8 +844,14 @@ export default function App() {
       };
 
       const localSummary = buildLocalIncidentSummary(draftAlert, profile);
+      // Link this alert to the previous one so the local history is
+      // tamper-evident (SHA-256 hash chain).
+      const previousAlert = latestRef.current.alerts[0];
+      const chain = await buildAlertChainHash(draftAlert, previousAlert?.chainHash);
       const initialRecord: SavedAlertRecord = {
         ...draftAlert,
+        chainHash: chain.chainHash,
+        prevHash: chain.prevHash,
         summary: onlineNow ? undefined : localSummary,
       };
 
@@ -925,6 +932,112 @@ export default function App() {
     },
     [ringAlarm, pushGuardianUpdate],
   );
+
+  // ------------------------- Covert duress (coercion) -------------------------
+  // If the alarm is stopped by tapping the red button 3 times in a row, the app
+  // *looks* like it simply obeyed. In reality it raises a silent alert so an
+  // attacker forcing a cancel does not actually stop help.
+  const alarmTapTimesRef = useRef<number[]>([]);
+  const covertDuressBusyRef = useRef<boolean>(false);
+
+  const triggerCovertDuress = useCallback(async () => {
+    if (covertDuressBusyRef.current) return;
+    covertDuressBusyRef.current = true;
+
+    // Visible behaviour: the siren stops, nothing red flashes up.
+    stopAlarmSiren();
+    setAlarmRinging(false);
+    setStatusMessage('Alarm stopped.');
+
+    const profile = latestRef.current.activeProfile;
+    const contacts =
+      latestRef.current.contactsByProfile[profile.id] ?? profile.defaultContacts;
+    const onlineNow = latestRef.current.isConnected;
+    const now = new Date().toISOString();
+    const id = createAlertId();
+
+    let location = latestRef.current.liveLocation;
+    if (!location || location.source !== 'live_gps') {
+      location = await captureLiveLocation('Covert duress');
+    }
+
+    if (!location) {
+      // Never invent coordinates. Keep the alert local and quiet.
+      setStatusMessage('Alarm stopped. Location not available.');
+      covertDuressBusyRef.current = false;
+      return;
+    }
+
+    const record: SavedAlertRecord = {
+      id,
+      createdAt: now,
+      deliveredAt: onlineNow ? now : undefined,
+      profileId: profile.id,
+      profileName: profile.displayName,
+      emergencyContact: profile.emergencyContact,
+      contactsNotified: [...contacts, EMERGENCY_112_CONTACT],
+      liveLocation: location,
+      audioClip: latestRef.current.draftAudioClip ?? undefined,
+      helpfulNote: profile.helpfulNote,
+      scenarioId: 'live_sos',
+      scenarioTitle: 'Covert Duress - Alarm Forced Off',
+      silentMode: true,
+      covert: true,
+      telemetry: {
+        ...profile.defaultTelemetry,
+        impactG: 0,
+        tiltAngleDeg: 0,
+        locationLabel: location.label,
+        areaNote: 'Covert duress gesture - cancel may have been coerced',
+      },
+      plainRiskReason:
+        'The alarm was stopped with the covert duress gesture. The user may be under coercion; treat this as a live emergency and call them.',
+      deliveryStatus: onlineNow ? 'DELIVERED' : 'SAVED_OFFLINE',
+      hopIndex: onlineNow ? 3 : 0,
+      hopPath: onlineNow
+        ? ['Your Device', 'Peer-Node-A', 'Peer-Node-B', 'Rescue Desk']
+        : ['Your Device'],
+    };
+
+    const chain = await buildAlertChainHash(record, latestRef.current.alerts[0]?.chainHash);
+    const finalRecord: SavedAlertRecord = {
+      ...record,
+      chainHash: chain.chainHash,
+      prevHash: chain.prevHash,
+      summary: buildLocalIncidentSummary(record, profile),
+      isSummarizing: false,
+    };
+
+    setAlerts((prev) => [finalRecord, ...prev]);
+    meshRef.current?.send({ type: 'alert:upsert', payload: finalRecord });
+    void pushGuardianUpdate({
+      status: 'alert',
+      alertTitle: 'Covert duress - alarm forced off',
+    });
+
+    if (onlineNow) {
+      void sendSosEmailAlert(finalRecord).catch(() => {});
+    }
+
+    covertDuressBusyRef.current = false;
+    // Deliberately no "help is coming" message: the screen must stay safe to
+    // show to whoever forced the cancel.
+  }, [pushGuardianUpdate]);
+
+  const handleAlarmStopTap = useCallback(() => {
+    const now = Date.now();
+    const taps = [
+      ...alarmTapTimesRef.current.filter((t) => now - t < 1600),
+      now,
+    ];
+    alarmTapTimesRef.current = taps;
+    if (taps.length >= 3) {
+      alarmTapTimesRef.current = [];
+      void triggerCovertDuress();
+      return;
+    }
+    silenceAlarm();
+  }, [silenceAlarm, triggerCovertDuress]);
 
   const pendingCheckRef = useRef<{
     profileId: PersonProfileId;
@@ -2263,7 +2376,7 @@ export default function App() {
         <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4 pointer-events-none">
           <button
             type="button"
-            onClick={silenceAlarm}
+            onClick={handleAlarmStopTap}
             className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-12px_rgba(185,28,28,0.7)] animate-pulse"
           >
             <BellRing className="h-4 w-4" aria-hidden="true" />

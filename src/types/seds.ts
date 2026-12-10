@@ -115,6 +115,11 @@ export interface SavedAlertRecord {
   liveLocation: LiveLocation;
   audioClip?: AudioClip;
   photo?: EvidencePhoto;
+  /** SHA-256 of this alert + the previous alert's hash (tamper-evident chain). */
+  chainHash?: string;
+  prevHash?: string;
+  /** True when the alert was raised covertly (duress cancel). */
+  covert?: boolean;
   helpfulNote: string;
   scenarioId: ScenarioId | 'custom_check' | 'live_sos';
   scenarioTitle: string;

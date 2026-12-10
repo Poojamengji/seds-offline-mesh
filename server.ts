@@ -25,6 +25,9 @@ interface ServerAlertRecord {
   liveLocation: Record<string, unknown>;
   audioClip?: Record<string, unknown>;
   photo?: Record<string, unknown>;
+  chainHash?: string;
+  prevHash?: string;
+  covert?: boolean;
   helpfulNote: string;
   scenarioId: string;
   scenarioTitle: string;
@@ -334,10 +337,17 @@ async function startServer() {
       ? 'A camera snapshot is attached as evidence.'
       : 'No camera snapshot was captured.';
 
-    const subject = `SOS - ${profileName} - ${scenarioTitle}`;
+    const subject = `${alert.covert === true ? 'COVERT SOS' : 'SOS'} - ${profileName} - ${scenarioTitle}`;
+    const chainHash = typeof alert.chainHash === 'string' ? alert.chainHash : '';
+    const prevHash = typeof alert.prevHash === 'string' ? alert.prevHash : '';
+    const covertWarning =
+      alert.covert === true
+        ? 'COVERT ALERT: the alarm was stopped using the duress gesture. The user may be under coercion - call them now.'
+        : '';
     const text = [
-      `SOS - ${profileName}`,
+      `${alert.covert === true ? 'COVERT ' : ''}SOS - ${profileName}`,
       scenarioTitle,
+      covertWarning,
       `Time: ${createdAt}`,
       `What happened: ${whatHappened}`,
       `Location: ${locationLabel}${accuracyNote}`,
@@ -345,11 +355,16 @@ async function startServer() {
       `Google Maps: ${mapUrl}`,
       voiceNote,
       photoNote,
+      chainHash ? `Evidence chain: ${chainHash}` : '',
+      prevHash ? `Previous alert hash: ${prevHash}` : '',
       'Also escalated to: Emergency Services 112 (demo target - tap-to-call only).',
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const html = `
-      <h1>SOS - ${escapeHtml(profileName)}</h1>
+      <h1>${alert.covert === true ? 'COVERT ' : ''}SOS - ${escapeHtml(profileName)}</h1>
+      ${covertWarning ? `<p style="padding:10px 12px;border-radius:8px;background:#fee2e2;color:#7f1d1d;font-weight:700;">${escapeHtml(covertWarning)}</p>` : ''}
       <p><strong>${escapeHtml(scenarioTitle)}</strong></p>
       <p><strong>Time:</strong> ${escapeHtml(createdAt)}</p>
       <p><strong>What happened:</strong> ${escapeHtml(whatHappened)}</p>
@@ -358,6 +373,8 @@ async function startServer() {
       <p><a href="${mapUrl}">Open live GPS map</a></p>
       <p>${escapeHtml(voiceNote)}</p>
       <p>${escapeHtml(photoNote)}</p>
+      ${chainHash ? `<p><strong>Evidence chain:</strong> <code>${escapeHtml(chainHash)}</code></p>` : ''}
+      ${prevHash ? `<p><strong>Previous alert:</strong> <code>${escapeHtml(prevHash)}</code></p>` : ''}
       <p><strong>Also escalated to:</strong> Emergency Services 112 (demo target - tap-to-call only).</p>
     `;
 
