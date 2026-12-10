@@ -172,6 +172,7 @@ export default function App() {
 
   const [view, setView] = useState<'protect' | 'people' | 'alerts'>('protect');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showStatusBar, setShowStatusBar] = useState(false);
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -2274,6 +2275,41 @@ export default function App() {
           </header>
 
           <main id="top" className="px-4 sm:px-6 py-5 max-w-[1400px]">
+            <div className="mb-4 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setShowStatusBar((v) => !v)}
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-white/75 border border-white/70 text-slate-800 hover:border-teal-400 cursor-pointer"
+                aria-expanded={showStatusBar}
+              >
+                {showStatusBar ? 'Hide system status' : 'Show system status'}
+                <span className={`transition-transform ${showStatusBar ? 'rotate-180' : ''}`}>▾</span>
+              </button>
+            </div>
+            {showStatusBar && (
+              <div className="mb-4">
+                <CapabilityBar
+                  liveSensors={liveSensors}
+                  liveLocation={liveLocation}
+                  isFetchingGps={isFetchingGps}
+                  isConnected={isConnected}
+                  connectedDevices={connectedDevices}
+                  onRequestMicrophone={() => void handleRequestMicrophone()}
+                  onRequestLocation={() => void handleRequestLocation()}
+                  cameraReady={cameraReady}
+                  cameraBusy={cameraBusy}
+                  onEnableCamera={() => void handleEnableCamera()}
+                  guardianUrl={guardianUrl}
+                  guardianBusy={guardianBusy}
+                  onCreateGuardianLink={() => void handleCreateGuardianLink()}
+                  walkHomeActive={walkHomeDeadline !== null}
+                  walkHomeRemaining={walkHomeRemaining}
+                  onStartWalkHome={startWalkHome}
+                  onFakeCall={() => setFakeCallOpen(true)}
+                  alarmRinging={alarmRinging}
+                />
+              </div>
+            )}
 
 
             {view === 'protect' && (
