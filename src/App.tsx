@@ -472,27 +472,15 @@ export default function App() {
       onStatusChange: (connected) => setWsSynced(connected),
     });
     meshRef.current = client;
-
-    if (isConnected) {
-      client.connect();
-    }
+    // Mesh does not require internet; keep it connected in Connected or Offline
+    // mode. `isConnected` controls external/cloud sync, not local mesh.
+    client.connect();
 
     return () => {
       client.disconnect();
       meshRef.current = null;
     };
-    // Connect/disconnect handled below when isConnected toggles
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (!meshRef.current) return;
-    if (isConnected) {
-      meshRef.current.connect();
-    } else {
-      meshRef.current.disconnect();
-    }
-  }, [isConnected]);
 
 
   const handleStartManualRecord = () => {
@@ -735,9 +723,7 @@ export default function App() {
             : `Saved offline for ${contacts.length} contact(s) — ready to pass along.`,
       );
 
-      if (onlineNow) {
-        meshRef.current?.send({ type: 'alert:upsert', payload: initialRecord });
-      }
+      meshRef.current?.send({ type: 'alert:upsert', payload: initialRecord });
 
       const finalSummary = await generateIncidentSummary(
         initialRecord,
@@ -766,8 +752,9 @@ export default function App() {
         }),
       );
 
+      meshRef.current?.send({ type: 'alert:upsert', payload: completedRecord });
+
       if (onlineNow) {
-        meshRef.current?.send({ type: 'alert:upsert', payload: completedRecord });
         if (latestRef.current.currentUser?.emailVerified) {
           saveAlertToCloud(latestRef.current.currentUser.uid, completedRecord).catch(
             (err) => console.warn('Cloud alert sync deferred:', err),
@@ -977,9 +964,7 @@ export default function App() {
       `Live GPS ready for ${contactLabel} — use SMS or WhatsApp on the right to send directly to their phone.`,
     );
 
-    if (onlineNow) {
-      meshRef.current?.send({ type: 'alert:upsert', payload: initial });
-    }
+    meshRef.current?.send({ type: 'alert:upsert', payload: initial });
 
     const finalSummary = await generateIncidentSummary(
       initial,
@@ -995,8 +980,8 @@ export default function App() {
     };
 
     setAlerts((prev) => prev.map((a) => (a.id === id ? completed : a)));
+    meshRef.current?.send({ type: 'alert:upsert', payload: completed });
     if (onlineNow) {
-      meshRef.current?.send({ type: 'alert:upsert', payload: completed });
       if (latestRef.current.currentUser?.emailVerified) {
         saveAlertToCloud(latestRef.current.currentUser.uid, completed).catch((err) =>
           console.warn('Cloud GPS alert sync deferred:', err),
@@ -1362,9 +1347,7 @@ export default function App() {
       prev.map((a) => {
         if (a.id !== id) return a;
         const next = stepAlertRelay(a, isConnected);
-        if (isConnected) {
-          meshRef.current?.send({ type: 'alert:upsert', payload: next });
-        }
+        meshRef.current?.send({ type: 'alert:upsert', payload: next });
         return next;
       }),
     );
@@ -1372,9 +1355,12 @@ export default function App() {
 
   const handlePassAllOffline = () => {
     setAlerts((prev) =>
-      prev.map((a) =>
-        a.deliveryStatus !== 'DELIVERED' ? stepAlertRelay(a, isConnected) : a,
-      ),
+      prev.map((a) => {
+        if (a.deliveryStatus === 'DELIVERED') return a;
+        const next = stepAlertRelay(a, isConnected);
+        meshRef.current?.send({ type: 'alert:upsert', payload: next });
+        return next;
+      }),
     );
   };
 
@@ -1384,11 +1370,12 @@ export default function App() {
 
     const stepTick = () => {
       setAlerts((prev) =>
-        prev.map((a) =>
-          a.deliveryStatus !== 'DELIVERED'
-            ? stepAlertRelay(a, latestRef.current.isConnected)
-            : a,
-        ),
+        prev.map((a) => {
+          if (a.deliveryStatus === 'DELIVERED') return a;
+          const next = stepAlertRelay(a, latestRef.current.isConnected);
+          meshRef.current?.send({ type: 'alert:upsert', payload: next });
+          return next;
+        }),
       );
     };
 
@@ -1424,8 +1411,8 @@ export default function App() {
     setAlerts((prev) =>
       prev.map((a) => (a.id === alertId ? refreshed : a)),
     );
+    meshRef.current?.send({ type: 'alert:upsert', payload: refreshed });
     if (isConnected) {
-      meshRef.current?.send({ type: 'alert:upsert', payload: refreshed });
       if (currentUser?.emailVerified) {
         saveAlertToCloud(currentUser.uid, refreshed).catch((err) =>
           console.warn('Cloud summary refresh deferred:', err),
@@ -1448,8 +1435,8 @@ export default function App() {
     setPhaseState('idle');
     setFalseAlarmClearedCount(0);
     setStatusMessage('Start Live Guard or send a real-time SOS.');
+    meshRef.current?.send({ type: 'alerts:reset' });
     if (isConnected) {
-      meshRef.current?.send({ type: 'alerts:reset' });
       if (currentUser?.emailVerified) {
         clearAlertsInCloud(currentUser.uid).catch((err) =>
           console.warn('Cloud alert reset deferred:', err),
