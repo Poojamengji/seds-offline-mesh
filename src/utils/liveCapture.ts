@@ -323,8 +323,14 @@ export function startLiveSoundMonitor(
   onLevel: (levelPct: number) => void,
   onStatusChange?: (active: boolean) => void,
   onSoundTrigger?: () => void,
+  onError?: (reason: string) => void,
 ): () => void {
   if (activeSoundCleanup) return () => {};
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    onError?.('Mic needs HTTPS. Open the https:// link (or localhost), not http:// on a LAN IP.');
+    onStatusChange?.(false);
+    return () => {};
+  }
 
   let cancelled = false;
   let stream: MediaStream | null = null;
@@ -340,6 +346,7 @@ export function startLiveSoundMonitor(
     !navigator.mediaDevices?.getUserMedia ||
     typeof AudioContext === 'undefined'
   ) {
+    onError?.('This browser has no microphone support. Use Chrome on Android or Safari on iPhone.');
     onStatusChange?.(false);
     return () => {};
   }
@@ -414,8 +421,21 @@ export function startLiveSoundMonitor(
 
       rafId = window.requestAnimationFrame(tick);
     })
-    .catch(() => {
+    .catch((error: unknown) => {
       activeSoundCleanup = null;
+      const name =
+        typeof error === 'object' && error !== null && 'name' in error
+          ? String((error as { name?: string }).name)
+          : '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        onError?.(
+          'Mic is blocked. Chrome: tap the lock icon next to the URL -> Site settings -> Microphone = Allow. Android Settings -> Apps -> Chrome -> Permissions -> Microphone = Allow. Then reload.',
+        );
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        onError?.('No microphone found on this device.');
+      } else {
+        onError?.('Mic could not start. Close other apps using the mic, then reload.');
+      }
       onStatusChange?.(false);
     });
 

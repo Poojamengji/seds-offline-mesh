@@ -131,6 +131,7 @@ export default function App() {
   const [liveLocation, setLiveLocation] = useState<LiveLocation | null>(null);
   const [isFetchingGps, setIsFetchingGps] = useState<boolean>(false);
   const [liveSensors, setLiveSensors] = useState<LiveSensorFeed>(DEFAULT_SENSOR_FEED);
+  const [micNote, setMicNote] = useState<string>('');
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -360,25 +361,24 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveSensors.isArmed]);
 
-  // Request mic automatically on first user gesture; no separate Record button.
+  // Retry mic on any gesture until it is actually on; no Record button.
   useEffect(() => {
     if (!autoRecordAudio || liveSensors.micActive) return;
 
-    const requestMicOnce = () => {
+    const retryMic = () => {
       void handleRequestMicrophone();
     };
 
-    window.addEventListener('click', requestMicOnce, { once: true });
-    window.addEventListener('keydown', requestMicOnce, { once: true });
-    window.addEventListener('touchend', requestMicOnce, {
-      once: true,
-      passive: true,
-    });
+    window.addEventListener('click', retryMic);
+    window.addEventListener('keydown', retryMic);
+    window.addEventListener('touchend', retryMic, { passive: true });
+    document.addEventListener('visibilitychange', retryMic);
 
     return () => {
-      window.removeEventListener('click', requestMicOnce);
-      window.removeEventListener('keydown', requestMicOnce);
-      window.removeEventListener('touchend', requestMicOnce);
+      window.removeEventListener('click', retryMic);
+      window.removeEventListener('keydown', retryMic);
+      window.removeEventListener('touchend', retryMic);
+      document.removeEventListener('visibilitychange', retryMic);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRecordAudio, liveSensors.micActive]);
@@ -966,8 +966,10 @@ export default function App() {
       },
       (active) => {
         setLiveSensors((prev) => ({ ...prev, micActive: active }));
+        if (active) setMicNote('');
       },
       () => voiceDangerRef.current(),
+      (reason) => setMicNote(reason),
     );
     startLiveVoiceKeywordMonitor((phrase) => voiceKeywordRef.current(phrase));
   }, []);
@@ -1849,6 +1851,7 @@ export default function App() {
               isConnected={isConnected}
               remainingSeconds={remainingSeconds}
               isPrankGuardCheck={pendingCheckRef.current !== null}
+              micNote={micNote}
               falseAlarmClearedCount={falseAlarmClearedCount}
               onImOkayCancel={handleImOkayCancel}
               onSendHelpNow={handleSendHelpNow}

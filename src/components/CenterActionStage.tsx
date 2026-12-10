@@ -53,6 +53,7 @@ interface CenterActionStageProps {
   onImOkayCancel: () => void;
   onSendHelpNow: () => void;
   isPrankGuardCheck?: boolean;
+  micNote?: string;
 }
 
 const HOLD_MS = 1000;
@@ -174,6 +175,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   onImOkayCancel,
   onSendHelpNow,
   isPrankGuardCheck = false,
+  micNote = '',
 }) => {
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -277,7 +279,11 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               <div className="flex items-center justify-between font-semibold text-slate-900">
                 <span>Live Mic</span>
                 <span className="font-mono text-[11px] text-slate-700 tabular-nums">
-                  {liveSensors.micActive ? `${liveSensors.ambientSoundPct}%` : 'Blocked'}
+                  {liveSensors.micActive
+                    ? `${liveSensors.ambientSoundPct}%`
+                    : micNote
+                      ? 'Blocked'
+                      : 'Starting...'}
                 </span>
               </div>
               <div className="w-full h-1.5 bg-slate-800 rounded-sm overflow-hidden mt-1.5">
@@ -286,6 +292,11 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                   style={{ width: `${liveSensors.ambientSoundPct}%` }}
                 />
               </div>
+              {!liveSensors.micActive && micNote && (
+                <div className="mt-1 text-[10px] leading-snug text-red-500">
+                  {micNote}
+                </div>
+              )}
             </div>
           </div>
 
