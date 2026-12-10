@@ -876,13 +876,22 @@ export default function App() {
 
   const consumeMotionActionSlot = useCallback((): boolean => {
     const now = Date.now();
-    if (now < prankCooldownUntilRef.current) return false;
+    if (now < prankCooldownUntilRef.current) {
+      const leftSec = Math.ceil((prankCooldownUntilRef.current - now) / 1000);
+      setStatusMessage(
+        `Prank Guard cooldown: ${leftSec}s watch-only. Movement is ignored; tap "Send Real SOS Now" to send instantly.`,
+      );
+      return false;
+    }
     if (latestRef.current.phaseState === 'checking') {
       // A second independent signal during the Silent Check escalates at once.
       escalatePendingCheckRef.current?.('second strong signal');
       return false;
     }
-    if (latestRef.current.phaseState !== 'idle') return false;
+    if (latestRef.current.phaseState !== 'idle') {
+      setStatusMessage('An alert is already in progress.');
+      return false;
+    }
     if (now < motionTriggerCooldownRef.current) return false;
     motionTriggerCooldownRef.current = now + 4000;
     return true;
@@ -1176,6 +1185,9 @@ export default function App() {
   };
 
   const handleShakeDetected = (event: ShakeEvent) => {
+    console.info(
+      `SEDS shake: intensity=${event.intensity} score=${event.score} peaks=${event.motionPeaks} accel=${event.peakAccelerationG}G gyro=${event.peakRotationDegPerSec}deg/s`,
+    );
     setLiveSensors((prev) => ({
       ...prev,
       lastShakeIntensity: event.intensity,

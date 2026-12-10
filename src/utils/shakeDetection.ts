@@ -7,11 +7,11 @@ import {
   ShakeSettings,
 } from '../types/seds';
 
-export const SHAKE_SETTINGS_STORAGE_KEY = 'seds_shake_settings_v1';
+export const SHAKE_SETTINGS_STORAGE_KEY = 'seds_shake_settings_v2';
 
 const DEFAULT_ACTIONS = {
   light: 'status' as ShakeAction,
-  medium: 'share_gps' as ShakeAction,
+  medium: 'sos' as ShakeAction,
   strong: 'sos' as ShakeAction,
 };
 
@@ -28,8 +28,8 @@ const VALID_ACTIONS: ShakeAction[] = ['ignore', 'status', 'share_gps', 'sos'];
 const PROCESS_INTERVAL_MS = 20;
 const SAMPLE_EMIT_INTERVAL_MS = 100;
 const ORIENTATION_EMIT_INTERVAL_MS = 120;
-const SHAKE_WINDOW_MS = 650;
-const MIN_SHAKE_PEAKS = 3;
+const SHAKE_WINDOW_MS = 900;
+const MIN_SHAKE_PEAKS = 2;
 const GRAVITY_BLEND = 0.18;
 
 function clampNumber(
