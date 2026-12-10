@@ -22,6 +22,10 @@ export class ErrorBoundary extends React.Component<
     };
   }
 
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    console.error('SEDS render error:', error, info);
+  }
+
   render() {
     if (this.state.hasError) {
       return (
@@ -37,11 +41,16 @@ export class ErrorBoundary extends React.Component<
               <p className="text-xs text-slate-600 leading-relaxed">
                 Your offline safety alerts are still preserved locally. Reload to resume protection.
               </p>
+              {this.state.message && (
+                <p className="text-[11px] text-red-600 leading-relaxed break-words">
+                  {this.state.message}
+                </p>
+              )}
             </div>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Reload Safety Console

@@ -28,6 +28,7 @@ import {
   buildSmsLink,
   buildWhatsAppLink,
   formatAlertShareText,
+  hasValidLiveLocation,
 } from '../utils/liveCapture';
 import { resolveProfileFromList } from '../utils/meshStorage';
 import { SafeImage } from './SafeImage';
@@ -82,14 +83,16 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
 
   const handleNativeShare = async (alert: SavedAlertRecord) => {
     const text = formatAlertShareText(alert);
-    const url = buildGoogleMapsLink(alert.liveLocation);
+    const url = hasValidLiveLocation(alert.liveLocation)
+      ? buildGoogleMapsLink(alert.liveLocation)
+      : '';
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `SEDS Alert — ${alert.profileName}`,
+          title: `SEDS Alert - ${alert.profileName}`,
           text,
-          url,
+          ...(url ? { url } : {}),
         });
         return;
       } catch {
@@ -169,10 +172,21 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
         ) : (
           <div className="divide-y divide-slate-800/80">
             {(() => {
-              const summary = activeAlert.summary;
+              const summary = activeAlert.summary ?? {
+                headline: activeAlert.scenarioTitle || 'SOS alert',
+                urgencyLabel: 'Urgent Care Needed',
+                whatHappened: activeAlert.plainRiskReason || '',
+                whereTheyAre: '',
+                whatToDoNext: [],
+                source: 'local_fallback' as const,
+                generatedAt: activeAlert.createdAt || new Date().toISOString(),
+              };
               const profile = resolveProfileFromList(profiles, activeAlert.profileId);
               const isDelivered = activeAlert.deliveryStatus === 'DELIVERED';
-              const mapUrl = buildGoogleMapsLink(activeAlert.liveLocation);
+              const hasLocation = hasValidLiveLocation(activeAlert.liveLocation);
+              const mapUrl = hasLocation
+                ? buildGoogleMapsLink(activeAlert.liveLocation)
+                : '';
 
               if (activeAlert.isSummarizing && !summary) {
                 return (
@@ -245,13 +259,13 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                           {activeAlert.profileName}
                         </div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          Sent to {activeAlert.contactsNotified.length} contact(s)
+                          Sent to {(activeAlert.contactsNotified ?? []).length} contact(s)
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      {activeAlert.contactsNotified.map((c) => {
+                      {(activeAlert.contactsNotified ?? []).map((c) => {
                         const shareText = formatAlertShareText(activeAlert);
                         return (
                           <div
@@ -305,40 +319,43 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-900">
                       <span className="inline-flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-                        {'Live Device GPS'}
+                        {hasLocation ? 'Live Device GPS' : 'No real-time location'}
                       </span>
-                      <a
-                        href={mapUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-teal-600 hover:text-teal-700 hover:underline"
-                      >
-                        Open Map
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
+                      {hasLocation ? (
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-teal-600 hover:text-teal-700 hover:underline"
+                        >
+                          Open Map
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      ) : null}
                     </div>
-                    <div className="font-mono text-xs text-slate-700 tabular-nums">
-                      {activeAlert.liveLocation.lat.toFixed(5)},{' '}
-                      {activeAlert.liveLocation.lng.toFixed(5)}
-                      {activeAlert.liveLocation.accuracyM !== undefined &&
-                        ` (±${activeAlert.liveLocation.accuracyM}m)`}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {summary.whereTheyAre}
-                    </div>
-                    {activeAlert.liveLocation.statusNote && (
-                      <div
-                        className={`text-[11px] ${
-                          activeAlert.liveLocation.source === 'live_gps'
-                            ? 'text-emerald-400'
-                            : 'text-amber-300'
-                        }`}
-                      >
-                        {activeAlert.liveLocation.statusNote}
+                    {hasLocation ? (
+                      <>
+                        <div className="font-mono text-xs text-slate-700 tabular-nums">
+                          {activeAlert.liveLocation.lat.toFixed(5)},{' '}
+                          {activeAlert.liveLocation.lng.toFixed(5)}
+                          {activeAlert.liveLocation.accuracyM !== undefined &&
+                            ` (±${activeAlert.liveLocation.accuracyM}m)`}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {summary.whereTheyAre}
+                        </div>
+                        {activeAlert.liveLocation.statusNote && (
+                          <div className="text-[11px] text-emerald-400">
+                            {activeAlert.liveLocation.statusNote}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-xs text-slate-500">
+                        No real-time location was captured; no location link was invented.
                       </div>
                     )}
                   </div>
-
                   {/* Playable Audio */}
                   <div className="p-5 space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
@@ -522,3 +539,7 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
     </div>
   );
 };
+
+
+
+

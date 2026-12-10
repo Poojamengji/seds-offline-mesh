@@ -8,17 +8,28 @@
 } from '../types/seds';
 import { startShakeDetection } from './shakeDetection';
 
+export function hasValidLiveLocation(
+  loc: LiveLocation | null | undefined,
+): loc is LiveLocation {
+  return Boolean(
+    loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng),
+  );
+}
+
 export function buildGoogleMapsLink(loc: LiveLocation): string {
   return `https://maps.google.com/?q=${loc.lat.toFixed(6)},${loc.lng.toFixed(6)}`;
 }
 
 export function formatAlertShareText(alert: SavedAlertRecord): string {
-  const mapUrl = buildGoogleMapsLink(alert.liveLocation);
+  const hasLocation = hasValidLiveLocation(alert.liveLocation);
+  const mapUrl = hasLocation ? buildGoogleMapsLink(alert.liveLocation) : '';
   return [
-    `SEDS ${alert.silentMode ? 'SILENT ' : ''}EMERGENCY ALERT for ${alert.profileName}`,
-    `What happened: ${alert.summary?.whatHappened ?? alert.plainRiskReason}`,
-    `Live GPS Location: ${alert.liveLocation.label} (${alert.liveLocation.lat.toFixed(5)}, ${alert.liveLocation.lng.toFixed(5)})`,
-    `Google Maps: ${mapUrl}`,
+    `SEDS ${alert.silentMode ? 'SILENT ' : ''}EMERGENCY ALERT for ${alert.profileName ?? ''}`,
+    `What happened: ${alert.summary?.whatHappened ?? alert.plainRiskReason ?? ''}`,
+    hasLocation
+      ? `Live GPS Location: ${alert.liveLocation.label ?? ''} (${alert.liveLocation.lat.toFixed(5)}, ${alert.liveLocation.lng.toFixed(5)})`
+      : '',
+    hasLocation ? `Google Maps: ${mapUrl}` : '',
     alert.audioClip
       ? `Voice recording captured (${alert.audioClip.durationSec}s) on SEDS console.`
       : '',
