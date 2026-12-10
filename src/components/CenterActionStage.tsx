@@ -58,7 +58,7 @@ interface CenterActionStageProps {
 
 const HOLD_MS = 1000;
 
-const HoldToCancelButton: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
+export const HoldToCancelButton: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
   const [progress, setProgress] = useState(0);
   const holdTimerRef = React.useRef<number | null>(null);
   const holdStartRef = React.useRef(0);

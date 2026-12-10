@@ -1,7 +1,7 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { RotateCcw } from 'lucide-react';
-import { CenterActionStage } from './components/CenterActionStage';
+import { RotateCcw, ShieldAlert } from 'lucide-react';
+import { CenterActionStage, HoldToCancelButton } from './components/CenterActionStage';
 import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
 import { RightOutputFeed } from './components/RightOutputFeed';
 import {
@@ -894,6 +894,9 @@ export default function App() {
     clearScheduledTimers();
     if (!payload) return;
 
+    // Stop the voice clip now so the alert goes out immediately with ~10s audio
+    // instead of waiting for the 20s cap.
+    scenarioRecorderRef.current?.stop();
     setRemainingSeconds(0);
     setCurrentStep(4);
     setPhaseState('alert_sent');
@@ -932,9 +935,13 @@ export default function App() {
 
     if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
       setIsRecordingNow(true);
-      scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
+      const recorder = startAudioCapture(VOICE_RECORDING_MAX_MS);
+      scenarioRecorderRef.current = recorder;
+      void recorder.promise.then((clip) => {
+        setIsRecordingNow(false);
+        if (clip) setDraftAudioClip(clip);
+      });
     }
-
     pendingCheckRef.current = payload;
     setActiveScenarioId(payload.scenarioId);
     setCurrentStep(3);
@@ -1422,6 +1429,7 @@ export default function App() {
     };
 
     const t = window.setTimeout(() => {
+      scenarioRecorderRef.current?.stop();
       void finalizeAlert({
         profileId: activeProfile.id,
         scenarioId: 'live_sos',
@@ -1432,7 +1440,7 @@ export default function App() {
           : `${activeProfile.shortName} triggered an immediate SOS alert with live GPS and audio.`,
         silentMode,
       });
-    }, 1100);
+    }, 3000);
 
     timersRef.current = [t];
   };
@@ -1877,6 +1885,45 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      {phaseState === 'checking' && pendingCheckRef.current !== null && (
+        <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4 pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl border border-amber-300 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] p-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100">
+                <ShieldAlert className="h-5 w-5 text-red-600" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">
+                  Possible emergency detected - SOS in {remainingSeconds}s
+                </p>
+                <p className="mt-0.5 text-xs leading-snug text-slate-600">
+                  Live GPS and voice are sent automatically. Hold cancel only if
+                  you are safe.
+                </p>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full bg-red-500 transition-[width] duration-200"
+                    style={{
+                      width: `${(remainingSeconds / SILENT_CHECK_SECONDS) * 100}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <HoldToCancelButton onCancel={handleImOkayCancel} />
+                  <button
+                    type="button"
+                    onClick={handleSendHelpNow}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 cursor-pointer"
+                  >
+                    Send now
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
