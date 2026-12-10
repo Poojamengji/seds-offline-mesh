@@ -66,6 +66,11 @@ import {
 import { MeshInboundMessage, RealtimeMeshClient } from './utils/realtimeMesh';
 import { sendSosEmailAlert } from './services/sosEmail';
 import {
+  startAlarmSiren,
+  stopAlarmSiren,
+  unlockAlarmAudio,
+} from './utils/alarmSiren';
+import {
   loadShakeSettings,
   requestMotionPermission,
   requiresMotionPermission,
@@ -82,6 +87,16 @@ const VOICE_RECORDING_MAX_MS = 20_000;
 const SILENT_CHECK_SECONDS = 10;
 // After an explicit "I'm okay" cancel, stay in a watch-only cooldown.
 const PRANK_COOLDOWN_MS = 60_000;
+
+// Demo escalation target. Browsers cannot place calls themselves, so this is
+// shown as a notified contact plus a tap-to-call 112 link; it is never claimed
+// as a real dispatch to emergency services.
+const EMERGENCY_112_CONTACT: EmergencyContact = {
+  id: 'emergency-112-demo',
+  name: 'Emergency Services 112 (Demo)',
+  phone: '112',
+  relation: 'Emergency',
+};
 
 const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
   isArmed: false,
@@ -366,6 +381,7 @@ export default function App() {
     if (!autoRecordAudio || liveSensors.micActive) return;
 
     const retryMic = () => {
+      unlockAlarmAudio();
       void handleRequestMicrophone();
     };
 
@@ -718,7 +734,7 @@ export default function App() {
         profileId: profile.id,
         profileName: profile.displayName,
         emergencyContact: primaryContactSummary,
-        contactsNotified: contacts,
+        contactsNotified: [...contacts, EMERGENCY_112_CONTACT],
         liveLocation: resolvedLocation,
         audioClip: capturedAudio,
         helpfulNote: profile.helpfulNote,
@@ -906,6 +922,7 @@ export default function App() {
     // Stop the voice clip now so the alert goes out immediately with ~10s audio
     // instead of waiting for the 20s cap.
     scenarioRecorderRef.current?.stop();
+    stopAlarmSiren();
     setRemainingSeconds(0);
     setCurrentStep(4);
     setPhaseState('alert_sent');
@@ -951,6 +968,8 @@ export default function App() {
         if (clip) setDraftAudioClip(clip);
       });
     }
+    // Ring immediately, loudly, until cancelled or sent.
+    startAlarmSiren();
     pendingCheckRef.current = payload;
     setActiveScenarioId(payload.scenarioId);
     setCurrentStep(3);
@@ -995,6 +1014,19 @@ export default function App() {
     if (!autoRecordAudio) return;
     startVoiceGuard();
   }, [autoRecordAudio, startVoiceGuard]);
+
+  // Any first gesture unlocks Web Audio so the emergency siren can play.
+  useEffect(() => {
+    const unlock = () => unlockAlarmAudio();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+  }, []);
 
   const handleRequestMicrophone = async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -1414,6 +1446,7 @@ export default function App() {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
+    startAlarmSiren();
 
     if (autoRecordAudio && !draftAudioClip) {
       setIsRecordingNow(true);
@@ -1442,6 +1475,7 @@ export default function App() {
 
     const t = window.setTimeout(() => {
       scenarioRecorderRef.current?.stop();
+      stopAlarmSiren();
       void finalizeAlert({
         profileId: activeProfile.id,
         scenarioId: 'live_sos',
@@ -1460,6 +1494,7 @@ export default function App() {
   const handleSelectProfile = (profileId: PersonProfileId) => {
     clearScheduledTimers();
     stopScenarioRecorder();
+    stopAlarmSiren();
     pendingCheckRef.current = null;
     setSelectedProfileId(profileId);
     const next = resolveProfileFromList(profiles, profileId);
@@ -1528,6 +1563,7 @@ export default function App() {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
+    stopAlarmSiren();
     prankCooldownUntilRef.current = Date.now() + PRANK_COOLDOWN_MS;
     motionTriggerCooldownRef.current = Math.max(
       motionTriggerCooldownRef.current,
@@ -1681,6 +1717,7 @@ export default function App() {
     clearScheduledTimers();
     clearReplayTimers();
     stopScenarioRecorder();
+    stopAlarmSiren();
     pendingCheckRef.current = null;
     prankCooldownUntilRef.current = 0;
     motionTriggerCooldownRef.current = 0;
@@ -1907,11 +1944,11 @@ export default function App() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-900">
-                  Possible emergency detected - SOS in {remainingSeconds}s
+                  Emergency detected - alarm ringing - SOS in {remainingSeconds}s
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-slate-600">
-                  Live GPS and voice are sent automatically. Hold cancel only if
-                  you are safe.
+                  Mic is recording voice. Live GPS and voice will go to contacts
+                  and 112 (demo). Hold cancel only if you are safe.
                 </p>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                   <div
@@ -1930,6 +1967,12 @@ export default function App() {
                   >
                     Send now
                   </button>
+                  <a
+                    href="tel:112"
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                  >
+                    Call 112
+                  </a>
                 </div>
               </div>
             </div>
