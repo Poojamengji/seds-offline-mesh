@@ -856,6 +856,49 @@ export default function App() {
     return true;
   }, []);
 
+  const handleRequestLocation = async () => {
+    clearScheduledTimers();
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setStatusMessage('Location is not supported by this browser.');
+      return;
+    }
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setStatusMessage('Location needs secure HTTPS. Reopen the app with https://, not http://.');
+      return;
+    }
+
+    let permissionState = 'prompt';
+    try {
+      const permission = await navigator.permissions?.query({ name: 'geolocation' });
+      permissionState = permission?.state ?? permissionState;
+    } catch {
+      // Some browsers don't expose Permissions API; getCurrentPosition can ask.
+    }
+
+    if (permissionState === 'denied') {
+      setStatusMessage(
+        'Location blocked. Chrome Site info → Permissions → Location = Allow; Android Settings → Chrome → Location = Allow + Precise. Then reload.',
+      );
+      return;
+    }
+
+    setStatusMessage('Requesting real-time location permission...');
+    const realLocation = await captureLiveLocation(activeProfile.shortName);
+    if (realLocation) {
+      setLiveLocation(realLocation);
+      setStatusMessage(
+        `Live GPS ready${
+          realLocation.accuracyM !== undefined ? ` (±${realLocation.accuracyM}m)` : ''
+        }.`,
+      );
+    } else {
+      setStatusMessage(
+        'Location permission blocked or GPS unavailable. Check Chrome Site info → Location = Allow + Precise, Android Location ON, VPN off; then reload.',
+      );
+    }
+  };
+
   const handleShareGpsToContact = async (targetContact?: EmergencyContact) => {
     clearScheduledTimers();
     stopScenarioRecorder();
@@ -1551,6 +1594,7 @@ export default function App() {
               onToggleSilentMode={() => setSilentMode((prev) => !prev)}
               liveLocation={liveLocation}
               isFetchingGps={isFetchingGps}
+              onRequestLocation={() => void handleRequestLocation()}
               onRefreshGps={() => void handleShareGpsToContact()}
               onShareGpsToContact={(contact) => void handleShareGpsToContact(contact)}
               autoRecordAudio={autoRecordAudio}

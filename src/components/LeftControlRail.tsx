@@ -49,6 +49,7 @@ interface LeftControlRailProps {
   onToggleSilentMode: () => void;
   liveLocation: LiveLocation | null;
   isFetchingGps: boolean;
+  onRequestLocation: () => void;
   onRefreshGps: () => void;
   onShareGpsToContact: (contact?: EmergencyContact) => void;
   autoRecordAudio: boolean;
@@ -76,6 +77,7 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
   onToggleSilentMode,
   liveLocation,
   isFetchingGps,
+  onRequestLocation,
   onRefreshGps,
   onShareGpsToContact,
   autoRecordAudio,
@@ -505,6 +507,15 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
             Auto Mic: {autoRecordAudio ? 'ON' : 'OFF'}
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onRequestLocation}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-teal-600 border border-teal-500 rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+        >
+          <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          Allow / Enable Live Location
+        </button>
 
         <div className="grid grid-cols-2 gap-2">
           <button
