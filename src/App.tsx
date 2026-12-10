@@ -2274,28 +2274,7 @@ export default function App() {
           </header>
 
           <main id="top" className="px-4 sm:px-6 py-5 max-w-[1400px]">
-            <div className="mb-4">
-              <CapabilityBar
-                liveSensors={liveSensors}
-                liveLocation={liveLocation}
-                isFetchingGps={isFetchingGps}
-                isConnected={isConnected}
-                connectedDevices={connectedDevices}
-                onRequestMicrophone={() => void handleRequestMicrophone()}
-                onRequestLocation={() => void handleRequestLocation()}
-                cameraReady={cameraReady}
-                cameraBusy={cameraBusy}
-                onEnableCamera={() => void handleEnableCamera()}
-                guardianUrl={guardianUrl}
-                guardianBusy={guardianBusy}
-                onCreateGuardianLink={() => void handleCreateGuardianLink()}
-                walkHomeActive={walkHomeDeadline !== null}
-                walkHomeRemaining={walkHomeRemaining}
-                onStartWalkHome={startWalkHome}
-                onFakeCall={() => setFakeCallOpen(true)}
-                alarmRinging={alarmRinging}
-              />
-            </div>
+
 
             {view === 'protect' && (
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
