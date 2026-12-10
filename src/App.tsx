@@ -1615,11 +1615,21 @@ export default function App() {
   };
 
   const handleVoiceDangerDetected = () => {
-    if (!consumeMotionActionSlot()) return;
+    // Loudness alone should not instantly escalate a just-started shake check
+    // (the phone shake itself can be noisy). Keywords/timeout still escalate.
+    if (latestRef.current.phaseState === 'checking') return;
+    if (latestRef.current.phaseState !== 'idle') return;
+    const now = Date.now();
+    if (now < motionTriggerCooldownRef.current) return;
+    if (now < prankCooldownUntilRef.current) return;
+    motionTriggerCooldownRef.current = now + 4000;
 
     const prof = latestRef.current.activeProfile;
-    setStatusMessage('Sustained scream / loud distress detected - sending alert now...');
-    beginLiveDetectionPipeline({
+    // Use the 20s check (same as shake) so background/handling noise doesn't
+    // fire an instant siren. If this is a real scream, loudness/keywords will
+    // escalate during the check; otherwise the user can cancel.
+    setStatusMessage('Loud distress sound detected - checking before sending...');
+    beginAutoDetectionPipeline({
       profileId: prof.id,
       scenarioId: 'live_sos',
       scenarioTitle: 'Scream / Loud Distress Detected',
@@ -1630,7 +1640,7 @@ export default function App() {
         locationLabel: liveLocation?.label ?? '',
         areaNote:
           liveLocation?.accuracyM !== undefined
-            ? `Real-time GPS accuracy ±${liveLocation.accuracyM}m`
+            ? `Real-time GPS accuracy ~${liveLocation.accuracyM}m`
             : '',
       },
       plainRiskReason:
@@ -1638,6 +1648,7 @@ export default function App() {
       silentMode: latestRef.current.silentMode,
     });
   };
+
   voiceDangerRef.current = handleVoiceDangerDetected;
 
   const handleVoiceKeywordDetected = (phrase: string) => {
