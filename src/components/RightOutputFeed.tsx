@@ -7,6 +7,7 @@ import {
   Copy,
   ExternalLink,
   EyeOff,
+  FileDown,
   Mail,
   MapPin,
   MessageSquare,
@@ -31,6 +32,7 @@ import {
   hasValidLiveLocation,
 } from '../utils/liveCapture';
 import { resolveProfileFromList } from '../utils/meshStorage';
+import { downloadIncidentReport } from '../utils/incidentReport';
 import { SafeImage } from './SafeImage';
 
 interface RightOutputFeedProps {
@@ -148,6 +150,15 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                     Copy
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadIncidentReport(activeAlert)}
+                title="Download a text incident report"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:border-teal-400 cursor-pointer"
+              >
+                <FileDown className="w-3 h-3" aria-hidden="true" />
+                Report
               </button>
               <button
                 type="button"
@@ -282,6 +293,13 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={`tel:${c.phone}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-500/15 border border-emerald-500/35 rounded-md hover:bg-emerald-500/25"
+                              >
+                                <Phone className="w-3 h-3" aria-hidden="true" />
+                                Call
+                              </a>
                               {c.email ? (
                                 <a
                                   href={buildEmailLink(c.email, shareText)}
@@ -378,6 +396,23 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                       </p>
                     )}
                   </div>
+
+                  {/* Scene snapshot (optional camera evidence) */}
+                  {activeAlert.photo && (
+                    <div className="p-5 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                        <span aria-hidden="true">📷</span>
+                        <span>
+                          Scene Snapshot ({activeAlert.photo.width}×{activeAlert.photo.height})
+                        </span>
+                      </div>
+                      <img
+                        src={activeAlert.photo.dataUrl}
+                        alt="Camera snapshot captured with the alert"
+                        className="w-full rounded-xl border border-white/60 object-cover max-h-72"
+                      />
+                    </div>
+                  )}
 
                   {/* What Happened & Next Steps */}
                   <div className="p-5 space-y-2.5 text-xs">

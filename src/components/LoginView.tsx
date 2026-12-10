@@ -151,14 +151,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 68% 68% at 50% 50%, rgba(29, 98, 155, 0.28) 0%, rgba(15, 29, 52, 0.55) 45%, rgba(9, 17, 30, 0.98) 100%)',
+            'radial-gradient(ellipse 68% 68% at 50% 50%, rgba(15,118,110, 0.28) 0%, rgba(15, 29, 52, 0.55) 45%, rgba(9, 17, 30, 0.98) 100%)',
         }}
       />
 
       {/* Subtle Geometric P2P Mesh Network Lines (Bottom-Left) */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 w-[440px] h-[340px] text-sky-400/20"
+        className="pointer-events-none absolute bottom-0 left-0 w-[440px] h-[340px] text-teal-400/20"
         viewBox="0 0 440 340"
         fill="none"
       >
@@ -192,7 +192,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       {/* Subtle Geometric P2P Mesh Network Lines (Top-Right) */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 w-[460px] h-[360px] text-sky-400/20"
+        className="pointer-events-none absolute top-0 right-0 w-[460px] h-[360px] text-teal-400/20"
         viewBox="0 0 460 360"
         fill="none"
       >
@@ -226,7 +226,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Ambient Card Edge Glow */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-0.5 rounded-2xl bg-gradient-to-b from-cyan-400/30 via-sky-500/15 to-cyan-400/25 blur-sm opacity-75"
+            className="pointer-events-none absolute -inset-0.5 rounded-2xl bg-gradient-to-b from-teal-400/30 via-teal-500/15 to-teal-400/25 blur-sm opacity-75"
           />
 
             <div className="relative rounded-2xl bg-[#162235]/88 backdrop-blur-xl border border-slate-700/80 shadow-[0_28px_70px_-15px_rgba(2,6,23,0.9)] p-7 sm:p-8 space-y-5">
@@ -261,7 +261,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     className={`px-3 py-2.5 rounded-lg text-xs border ${
                       feedback.tone === 'error'
                         ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
-                        : 'bg-sky-950/60 border-sky-500/40 text-sky-200'
+                        : 'bg-teal-950/60 border-teal-500/40 text-teal-200'
                     }`}
                   >
                     {feedback.text}
@@ -289,7 +289,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="Enter your name"
                           autoComplete="name"
-                          className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/50 transition-colors"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/50 transition-colors"
                         />
                       </div>
                     </div>
@@ -315,7 +315,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         placeholder="Enter your email"
                         autoComplete="email"
                         required
-                        className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/50 transition-colors"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/50 transition-colors"
                       />
                     </div>
                   </div>
@@ -332,7 +332,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleForgotPassword()}
-                          className="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
+                          className="text-xs font-medium text-teal-400 hover:text-teal-300 transition-colors cursor-pointer"
                         >
                           Forgot Password?
                         </button>
@@ -354,7 +354,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         }
                         required
                         minLength={6}
-                        className="w-full pl-9 pr-10 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/50 transition-colors"
+                        className="w-full pl-9 pr-10 py-2.5 rounded-lg bg-slate-900/65 border border-slate-600/75 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/50 transition-colors"
                       />
                       <button
                         type="button"
@@ -387,7 +387,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       onClick={onToggleSilentMode}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                         silentMode
-                          ? 'bg-sky-500 border-sky-400'
+                          ? 'bg-teal-500 border-teal-400'
                           : 'bg-slate-700 border-slate-600'
                       }`}
                     >
@@ -402,7 +402,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#2563EB] to-[#06B6D4] hover:from-[#1D4ED8] hover:to-[#0891B2] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_28px_-6px_rgba(6,182,212,0.5)] transition-all cursor-pointer"
+                    className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#0F766E] to-[#5EEAD4] hover:from-[#115E59] hover:to-[#0F766E] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_28px_-6px_rgba(20,184,166,0.5)] transition-all cursor-pointer"
                   >
                     {isSubmitting
                       ? authMode === 'signin'
@@ -460,9 +460,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={onContinueOffline}
-                      className="py-2 px-3 rounded-lg bg-slate-900/75 border border-slate-700 hover:border-sky-500/50 text-xs font-medium text-sky-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                      className="py-2 px-3 rounded-lg bg-slate-900/75 border border-slate-700 hover:border-teal-500/50 text-xs font-medium text-teal-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                     >
-                      <Play className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                      <Play className="w-3.5 h-3.5 text-teal-400 shrink-0" aria-hidden="true" />
                       <span>Offline Demo</span>
                     </button>
                   </div>
@@ -479,7 +479,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         setAuthMode('signup');
                         setFeedback(null);
                       }}
-                      className="text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
+                      className="text-teal-400 hover:text-teal-300 font-medium cursor-pointer"
                     >
                       Create an account
                     </button>
@@ -493,7 +493,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         setAuthMode('signin');
                         setFeedback(null);
                       }}
-                      className="text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
+                      className="text-teal-400 hover:text-teal-300 font-medium cursor-pointer"
                     >
                       Sign in
                     </button>

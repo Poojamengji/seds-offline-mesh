@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -23,6 +24,7 @@ interface ServerAlertRecord {
   contactsNotified: Array<{ id: string; name: string; phone: string; relation: string }>;
   liveLocation: Record<string, unknown>;
   audioClip?: Record<string, unknown>;
+  photo?: Record<string, unknown>;
   helpfulNote: string;
   scenarioId: string;
   scenarioTitle: string;
@@ -117,6 +119,33 @@ function escapeHtml(value: string): string {
 
 function validEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function photoAttachment(photo: Record<string, unknown> | undefined): {
+  filename: string;
+  content: string;
+  content_type: string;
+} | null {
+  const dataUrl = typeof photo?.dataUrl === 'string' ? photo.dataUrl : '';
+  if (!dataUrl.startsWith('data:image/')) return null;
+
+  const commaIndex = dataUrl.indexOf(',');
+  if (commaIndex < 0) return null;
+
+  const header = dataUrl.slice(5, commaIndex);
+  const payload = dataUrl.slice(commaIndex + 1);
+  const mimeType = header.split(';')[0]?.trim() || 'image/jpeg';
+  const isBase64 = /;base64/i.test(header);
+  const content = isBase64
+    ? payload
+    : Buffer.from(decodeURIComponent(payload), 'utf8').toString('base64');
+  const extension = mimeType.includes('png') ? 'png' : 'jpg';
+
+  return {
+    filename: `scene-snapshot.${extension}`,
+    content,
+    content_type: mimeType,
+  };
 }
 
 function voiceAttachment(audioClip: Record<string, unknown> | undefined): {
@@ -300,6 +329,10 @@ async function startServer() {
     const createdAt = String(alert.createdAt ?? new Date().toISOString());
     const voice = voiceAttachment(alert.audioClip);
     const voiceNote = voice ? 'A voice recording is attached.' : 'No voice recording was captured.';
+    const photo = photoAttachment(alert.photo);
+    const photoNote = photo
+      ? 'A camera snapshot is attached as evidence.'
+      : 'No camera snapshot was captured.';
 
     const subject = `SOS - ${profileName} - ${scenarioTitle}`;
     const text = [
@@ -311,6 +344,7 @@ async function startServer() {
       `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`,
       `Google Maps: ${mapUrl}`,
       voiceNote,
+      photoNote,
       'Also escalated to: Emergency Services 112 (demo target - tap-to-call only).',
     ].join('\n');
 
@@ -323,6 +357,7 @@ async function startServer() {
       <p><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
       <p><a href="${mapUrl}">Open live GPS map</a></p>
       <p>${escapeHtml(voiceNote)}</p>
+      <p>${escapeHtml(photoNote)}</p>
       <p><strong>Also escalated to:</strong> Emergency Services 112 (demo target - tap-to-call only).</p>
     `;
 
@@ -350,9 +385,14 @@ async function startServer() {
             subject,
             htmlContent: html,
             textContent: text,
-            attachment: voice
-              ? [{ name: voice.filename, content: voice.content }]
-              : [],
+            attachment: [
+              ...(voice
+                ? [{ name: voice.filename, content: voice.content }]
+                : []),
+              ...(photo
+                ? [{ name: photo.filename, content: photo.content }]
+                : []),
+            ],
           }),
         });
 
@@ -401,15 +441,26 @@ async function startServer() {
           subject,
           text,
           html,
-          attachments: voice
-            ? [
-                {
-                  filename: voice.filename,
-                  content: Buffer.from(voice.content, 'base64'),
-                  contentType: voice.content_type,
-                },
-              ]
-            : [],
+          attachments: [
+            ...(voice
+              ? [
+                  {
+                    filename: voice.filename,
+                    content: Buffer.from(voice.content, 'base64'),
+                    contentType: voice.content_type,
+                  },
+                ]
+              : []),
+            ...(photo
+              ? [
+                  {
+                    filename: photo.filename,
+                    content: Buffer.from(photo.content, 'base64'),
+                    contentType: photo.content_type,
+                  },
+                ]
+              : []),
+          ],
         });
 
         res.json({
@@ -433,7 +484,10 @@ async function startServer() {
           subject,
           text,
           html,
-          attachments: voice ? [voice] : [],
+          attachments: [
+            ...(voice ? [voice] : []),
+            ...(photo ? [photo] : []),
+          ],
         }),
       });
 
@@ -575,7 +629,212 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
+    // ------------------------- Live guardian view -------------------------
+  // A shareable read-only page. Sessions live in memory for the demo.
+  interface GuardianLocation {
+    lat: number;
+    lng: number;
+    accuracyM?: number;
+    label?: string;
+  }
+
+  interface GuardianSession {
+    token: string;
+    createdAt: string;
+    updatedAt: string;
+    profileName: string;
+    status: 'watching' | 'alert';
+    location: GuardianLocation | null;
+    alertTitle?: string;
+  }
+
+  const guardianSessions = new Map<string, GuardianSession>();
+
+  const readGuardianLocation = (
+    value: unknown,
+  ): GuardianLocation | null => {
+    const raw = value as Partial<GuardianLocation> | undefined;
+    const lat = Number(raw?.lat);
+    const lng = Number(raw?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const accuracyM = Number(raw?.accuracyM);
+    return {
+      lat,
+      lng,
+      accuracyM: Number.isFinite(accuracyM) ? accuracyM : undefined,
+      label: typeof raw?.label === 'string' ? raw.label : undefined,
+    };
+  };
+
+  const guardianPayload = (session: GuardianSession) => ({
+    ...session,
+    ageSeconds: Math.max(
+      0,
+      Math.round((Date.now() - Date.parse(session.updatedAt)) / 1000),
+    ),
+  });
+
+  app.post('/api/guardian/start', (req, res) => {
+    const body = req.body as
+      | { profileName?: string; location?: unknown }
+      | undefined;
+    const token = randomBytes(8).toString('hex');
+    const now = new Date().toISOString();
+    guardianSessions.set(token, {
+      token,
+      createdAt: now,
+      updatedAt: now,
+      profileName: String(body?.profileName ?? 'Protected person'),
+      status: 'watching',
+      location: readGuardianLocation(body?.location),
+    });
+    res.json({ token, path: `/guardian/${token}` });
+  });
+
+  app.post('/api/guardian/:token/update', (req, res) => {
+    const session = guardianSessions.get(req.params.token);
+    if (!session) {
+      res.status(404).json({ error: 'Guardian link expired.' });
+      return;
+    }
+    const body = req.body as
+      | { location?: unknown; status?: string; alertTitle?: string }
+      | undefined;
+    const location = readGuardianLocation(body?.location);
+    if (location) session.location = location;
+    if (body?.status === 'alert') session.status = 'alert';
+    if (typeof body?.alertTitle === 'string') {
+      session.alertTitle = body.alertTitle;
+    }
+    session.updatedAt = new Date().toISOString();
+    res.json({ ok: true });
+  });
+
+  app.get('/api/guardian/:token', (req, res) => {
+    const session = guardianSessions.get(req.params.token);
+    if (!session) {
+      res.status(404).json({ error: 'Guardian link expired.' });
+      return;
+    }
+    res.json(guardianPayload(session));
+  });
+
+  app.get('/guardian/:token', (req, res) => {
+    res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SEDS - Live Guardian View</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(circle at 15% 0%, #14584f 0%, #0a2a28 45%, #050f0e 100%); color: #f8fafc;
+    display: flex; justify-content: center; padding: 24px 16px; }
+  .wrap { width: 100%; max-width: 560px; }
+  .card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 20px; padding: 20px; backdrop-filter: blur(18px); box-shadow: 0 28px 60px -30px rgba(0,0,0,0.9); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 999px; background: #34d399; box-shadow: 0 0 12px #34d399; }
+  .dot.alert { background: #f87171; box-shadow: 0 0 14px #f87171; }
+  .brand { font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: rgba(248,250,252,0.55); }
+  h1 { font-size: 22px; margin: 6px 0 2px; }
+  .muted { color: rgba(248,250,252,0.6); font-size: 13px; }
+  .status { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  .coords { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; margin-top: 14px; }
+  .map { margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16); }
+  iframe { width: 100%; height: 260px; border: 0; display: block; filter: saturate(0.85); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .stat { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px 12px; }
+  .stat .k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(248,250,252,0.5); }
+  .stat .v { font-size: 14px; margin-top: 3px; font-weight: 600; }
+  a.btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; margin-top: 14px;
+    padding: 12px; border-radius: 12px; background: #0f766e; color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; }
+  .alertBox { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(248,113,113,0.14); border: 1px solid rgba(248,113,113,0.45); font-size: 13px; }
+  footer { margin-top: 14px; font-size: 11px; color: rgba(248,250,252,0.4); text-align: center; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="brand">SEDS · Live Guardian</div>
+          <h1 id="name">Loading…</h1>
+          <div class="muted" id="sub">Connecting to the protected phone…</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <span class="dot" id="dot"></span>
+          <span class="status" id="status">Watching</span>
+        </div>
+      </div>
+      <div class="alertBox" id="alertBox"></div>
+      <div class="coords" id="coords">Waiting for GPS…</div>
+      <div class="map">
+        <iframe id="map" title="Live location map" loading="lazy"></iframe>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">Accuracy</div><div class="v" id="accuracy">—</div></div>
+        <div class="stat"><div class="k">Last update</div><div class="v" id="updated">—</div></div>
+      </div>
+      <a class="btn" id="mapsLink" href="#" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+      <footer>Read-only live view shared by the protected person.<br />112 is a demo escalation contact; this page cannot dispatch services.</footer>
+    </div>
+  </div>
+<script>
+  const token = ${JSON.stringify(req.params.token)};
+  let lastMapKey = '';
+  async function refresh() {
+    try {
+      const res = await fetch('/api/guardian/' + token, { cache: 'no-store' });
+      if (!res.ok) throw new Error('expired');
+      const data = await res.json();
+      document.getElementById('name').textContent = data.profileName || 'Protected person';
+      const isAlert = data.status === 'alert';
+      document.getElementById('dot').className = 'dot' + (isAlert ? ' alert' : '');
+      document.getElementById('status').textContent = isAlert ? 'Emergency' : 'Watching';
+      document.getElementById('sub').textContent = isAlert
+        ? 'An SOS was triggered. Location keeps updating.'
+        : 'Live location is being shared with you.';
+      const box = document.getElementById('alertBox');
+      if (data.alertTitle) {
+        box.style.display = 'block';
+        box.textContent = 'SOS: ' + data.alertTitle;
+      } else {
+        box.style.display = 'none';
+      }
+      const loc = data.location;
+      if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+        document.getElementById('coords').textContent = loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5) + (loc.label ? ' · ' + loc.label : '');
+        document.getElementById('accuracy').textContent = Number.isFinite(loc.accuracyM) ? ('~' + Math.round(loc.accuracyM) + ' m') : '—';
+        document.getElementById('mapsLink').href = 'https://maps.google.com/?q=' + loc.lat + ',' + loc.lng;
+        const key = loc.lat.toFixed(3) + ',' + loc.lng.toFixed(3);
+        if (key !== lastMapKey) {
+          lastMapKey = key;
+          const d = 0.008;
+          const bbox = [loc.lng - d, loc.lat - d, loc.lng + d, loc.lat + d].join('%2C');
+          document.getElementById('map').src =
+            'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox +
+            '&layer=mapnik&marker=' + loc.lat + '%2C' + loc.lng;
+        }
+      }
+      document.getElementById('updated').textContent = (data.ageSeconds ?? 0) + 's ago';
+    } catch (err) {
+      document.getElementById('status').textContent = 'Link expired';
+      document.getElementById('sub').textContent = 'Ask the protected person for a new guardian link.';
+      document.getElementById('dot').className = 'dot alert';
+    }
+  }
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>`);
+  });
+
+  const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, allowedHosts: true },
       appType: 'spa',

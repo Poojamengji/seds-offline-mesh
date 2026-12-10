@@ -2,8 +2,10 @@
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { RotateCcw, ShieldAlert, BellRing } from 'lucide-react';
 import { CenterActionStage, HoldToCancelButton } from './components/CenterActionStage';
+import { FakeCallOverlay } from './components/FakeCallOverlay';
 import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
 import { RightOutputFeed } from './components/RightOutputFeed';
+import { SafetyToolsPanel } from './components/SafetyToolsPanel';
 import {
   createCustomPersonProfile,
 } from './data/beneficiaryProfiles';
@@ -24,6 +26,7 @@ import {
 import {
   AudioClip,
   EmergencyContact,
+  EvidencePhoto,
   LiveLocation,
   LiveSensorFeed,
   PersonProfile,
@@ -70,6 +73,8 @@ import {
   stopAlarmSiren,
   unlockAlarmAudio,
 } from './utils/alarmSiren';
+import { captureEvidencePhoto, isCameraPrimed, prepareCamera } from './utils/evidencePhoto';
+import { unlockRingtoneAudio } from './utils/ringTone';
 import {
   loadShakeSettings,
   requestMotionPermission,
@@ -148,6 +153,19 @@ export default function App() {
   const [liveSensors, setLiveSensors] = useState<LiveSensorFeed>(DEFAULT_SENSOR_FEED);
   const [micNote, setMicNote] = useState<string>('');
   const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
+
+  // Walk Me Home (dead man's switch)
+  const [walkHomeDeadline, setWalkHomeDeadline] = useState<number | null>(null);
+  const [walkHomeRemaining, setWalkHomeRemaining] = useState<number>(0);
+  const walkHomeFiredRef = useRef<boolean>(false);
+
+  // Extra safety tools
+  const [fakeCallOpen, setFakeCallOpen] = useState<boolean>(false);
+  const [cameraReady, setCameraReady] = useState<boolean>(() => isCameraPrimed());
+  const [cameraBusy, setCameraBusy] = useState<boolean>(false);
+  const [guardianUrl, setGuardianUrl] = useState<string | null>(null);
+  const [guardianBusy, setGuardianBusy] = useState<boolean>(false);
+  const guardianTokenRef = useRef<string | null>(null);
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -293,6 +311,36 @@ export default function App() {
     alerts,
     phaseState,
   };
+
+  // Pushes the current position to the guardian page, if one is active.
+  const pushGuardianUpdate = useCallback(
+    async (extra?: { status?: 'alert'; alertTitle?: string }) => {
+      const token = guardianTokenRef.current;
+      if (!token) return;
+      const loc = latestRef.current.liveLocation;
+      try {
+        await fetch(`/api/guardian/${token}/update`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            location: loc
+              ? {
+                  lat: loc.lat,
+                  lng: loc.lng,
+                  accuracyM: loc.accuracyM,
+                  label: loc.label,
+                }
+              : undefined,
+            ...extra,
+          }),
+          keepalive: true,
+        });
+      } catch {
+        // Best effort - the guardian page keeps its last known position.
+      }
+    },
+    [],
+  );
 
   // Firebase Auth Readiness Gate + Initial Cloud Profile Load
   useEffect(() => {
@@ -711,6 +759,13 @@ export default function App() {
         }
       }
 
+      // Optional scene snapshot. Never blocks the alert for more than ~2s and
+      // only runs when the camera was already authorised.
+      let capturedPhoto: EvidencePhoto | undefined;
+      if (isCameraPrimed()) {
+        capturedPhoto = (await captureEvidencePhoto(2200)) ?? undefined;
+      }
+
       const liveGps = latestRef.current.liveLocation;
       const resolvedLocation =
         liveGps?.source === 'live_gps'
@@ -737,6 +792,12 @@ export default function App() {
       // earlier would be picked up by the microphone.
       ringAlarm();
 
+      // Tell an open guardian page that an SOS fired.
+      void pushGuardianUpdate({
+        status: 'alert',
+        alertTitle: params.scenarioTitle,
+      });
+
       const primaryContactSummary =
         contacts.length > 0
           ? contacts
@@ -758,6 +819,7 @@ export default function App() {
         contactsNotified: [...contacts, EMERGENCY_112_CONTACT],
         liveLocation: resolvedLocation,
         audioClip: capturedAudio,
+        photo: capturedPhoto,
         helpfulNote: profile.helpfulNote,
         scenarioId: params.scenarioId,
         scenarioTitle: params.scenarioTitle,
@@ -860,7 +922,7 @@ export default function App() {
         }
       }
     },
-    [ringAlarm],
+    [ringAlarm, pushGuardianUpdate],
   );
 
   const pendingCheckRef = useRef<{
@@ -923,6 +985,142 @@ export default function App() {
     [clearScheduledTimers, finalizeAlert],
   );
 
+  // ------------------------- Walk Me Home -------------------------
+  const handleWalkHomeExpired = useCallback(() => {
+    if (latestRef.current.phaseState !== 'idle') return;
+    const prof = latestRef.current.activeProfile;
+    const loc = latestRef.current.liveLocation;
+    setStatusMessage(
+      'Walk Me Home check-in missed - sending live GPS and voice to contacts now.',
+    );
+    beginLiveDetectionPipeline({
+      profileId: prof.id,
+      scenarioId: 'custom_check',
+      scenarioTitle: 'Walk Me Home - Check-In Missed',
+      telemetry: {
+        ...prof.defaultTelemetry,
+        impactG: 0,
+        tiltAngleDeg: 0,
+        locationLabel: loc?.label ?? '',
+        areaNote:
+          loc?.accuracyM !== undefined
+            ? `Real-time GPS accuracy ~${loc.accuracyM}m`
+            : '',
+      },
+      plainRiskReason:
+        'A Walk Me Home timer expired without a check-in. This is treated as a possible emergency, not a prank.',
+      silentMode: latestRef.current.silentMode,
+    });
+  }, [beginLiveDetectionPipeline]);
+
+  const stopWalkHome = useCallback(() => {
+    walkHomeFiredRef.current = true;
+    setWalkHomeDeadline(null);
+    setWalkHomeRemaining(0);
+  }, []);
+
+  const startWalkHome = (seconds: number) => {
+    if (latestRef.current.phaseState !== 'idle') {
+      setStatusMessage('Finish the current alert before starting a Walk Me Home timer.');
+      return;
+    }
+    walkHomeFiredRef.current = false;
+    const deadline = Date.now() + seconds * 1000;
+    setWalkHomeDeadline(deadline);
+    setWalkHomeRemaining(seconds);
+    const minutes = seconds >= 60 ? `${Math.round(seconds / 60)} min` : `${seconds}s`;
+    setStatusMessage(
+      `Walk Me Home armed for ${minutes}. Tap "I'm safe" before the timer ends or an SOS is sent automatically.`,
+    );
+  };
+
+  const handleWalkHomeSafe = () => {
+    stopWalkHome();
+    setStatusMessage('Checked in safely - Walk Me Home timer cancelled.');
+  };
+
+  useEffect(() => {
+    if (walkHomeDeadline === null) return;
+    const tick = () => {
+      const leftMs = walkHomeDeadline - Date.now();
+      if (leftMs > 0) {
+        setWalkHomeRemaining(Math.ceil(leftMs / 1000));
+        return;
+      }
+      if (walkHomeFiredRef.current) return;
+      walkHomeFiredRef.current = true;
+      setWalkHomeDeadline(null);
+      setWalkHomeRemaining(0);
+      handleWalkHomeExpired();
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [walkHomeDeadline, handleWalkHomeExpired]);
+
+  // ------------------------- Camera evidence -------------------------
+  const handleEnableCamera = async () => {
+    setCameraBusy(true);
+    const ok = await prepareCamera();
+    setCameraBusy(false);
+    setCameraReady(ok);
+    setStatusMessage(
+      ok
+        ? 'Camera evidence ready - the next SOS attaches a snapshot automatically.'
+        : 'Camera blocked or unavailable. Alerts still send live GPS and voice.',
+    );
+  };
+
+  // ------------------------- Guardian live link -------------------------
+  const handleCreateGuardianLink = async () => {
+    setGuardianBusy(true);
+    try {
+      const response = await fetch('/api/guardian/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profileName: activeProfile.displayName,
+          location: liveLocation
+            ? {
+                lat: liveLocation.lat,
+                lng: liveLocation.lng,
+                accuracyM: liveLocation.accuracyM,
+                label: liveLocation.label,
+              }
+            : null,
+        }),
+      });
+      if (!response.ok) throw new Error('Guardian session failed');
+      const data = (await response.json()) as { token: string; path: string };
+      guardianTokenRef.current = data.token;
+      const absolute = `${window.location.origin}${data.path}`;
+      setGuardianUrl(absolute);
+      try {
+        await navigator.clipboard.writeText(absolute);
+      } catch {
+        // Clipboard can be blocked; the link is still shown in the field.
+      }
+      setStatusMessage(
+        'Live guardian link created. Open it on any device to watch this location update.',
+      );
+    } catch {
+      setStatusMessage(
+        'Could not create the guardian link. Check the server and try again.',
+      );
+    } finally {
+      setGuardianBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!guardianUrl) return;
+    void pushGuardianUpdate();
+    const timer = window.setInterval(() => {
+      void pushGuardianUpdate();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [guardianUrl, pushGuardianUpdate]);
+
   const consumeMotionActionSlot = useCallback((): boolean => {
     const now = Date.now();
     if (now < prankCooldownUntilRef.current) {
@@ -943,8 +1141,10 @@ export default function App() {
     }
     if (now < motionTriggerCooldownRef.current) return false;
     motionTriggerCooldownRef.current = now + 4000;
+    // A real alert supersedes any Walk Me Home countdown.
+    stopWalkHome();
     return true;
-  }, []);
+  }, [stopWalkHome]);
 
   const escalatePendingCheck = (reason: string) => {
     const payload = pendingCheckRef.current;
@@ -1047,7 +1247,10 @@ export default function App() {
 
   // Any first gesture unlocks Web Audio so the emergency siren can play.
   useEffect(() => {
-    const unlock = () => unlockAlarmAudio();
+    const unlock = () => {
+      unlockAlarmAudio();
+      unlockRingtoneAudio();
+    };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     window.addEventListener('touchstart', unlock, { passive: true });
@@ -1752,6 +1955,10 @@ export default function App() {
     clearReplayTimers();
     stopScenarioRecorder();
     silenceAlarm();
+    stopWalkHome();
+    setFakeCallOpen(false);
+    setGuardianUrl(null);
+    guardianTokenRef.current = null;
     pendingCheckRef.current = null;
     prankCooldownUntilRef.current = 0;
     motionTriggerCooldownRef.current = 0;
@@ -1920,6 +2127,19 @@ export default function App() {
               isRecordingNow={isRecordingNow}
               draftAudioClip={draftAudioClip}
             />
+            <SafetyToolsPanel
+              walkHomeActive={walkHomeDeadline !== null}
+              walkHomeRemaining={walkHomeRemaining}
+              onStartWalkHome={startWalkHome}
+              onWalkHomeSafe={handleWalkHomeSafe}
+              onFakeCall={() => setFakeCallOpen(true)}
+              cameraReady={cameraReady}
+              cameraBusy={cameraBusy}
+              onEnableCamera={() => void handleEnableCamera()}
+              guardianUrl={guardianUrl}
+              guardianBusy={guardianBusy}
+              onCreateGuardianLink={() => void handleCreateGuardianLink()}
+            />
           </div>
 
           {/* Center Real-Time Guard + Situations + 4-Step Pipeline */}
@@ -2027,6 +2247,12 @@ export default function App() {
           </button>
         </div>
       )}
+
+      <FakeCallOverlay
+        open={fakeCallOpen}
+        callerName="Mom"
+        onClose={() => setFakeCallOpen(false)}
+      />
     </div>
   );
 }

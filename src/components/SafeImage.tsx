@@ -23,7 +23,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         aria-label={alt}
         className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-[#13223A] text-slate-300 ${className}`}
       >
-        <ShieldCheck className="w-7 h-7 text-sky-400/70" aria-hidden="true" />
+        <ShieldCheck className="w-7 h-7 text-teal-400/70" aria-hidden="true" />
         {fallbackLabel && (
           <span className="mt-1.5 text-xs font-medium text-slate-300 px-2 text-center">
             {fallbackLabel}

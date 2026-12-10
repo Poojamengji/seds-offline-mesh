@@ -48,6 +48,14 @@ export interface AudioClip {
   mimeType: string;
 }
 
+export interface EvidencePhoto {
+  dataUrl: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  capturedAt: string;
+}
+
 export interface SensorTelemetry {
   impactG: number;
   heartRateBpm: number;
@@ -106,6 +114,7 @@ export interface SavedAlertRecord {
   contactsNotified: EmergencyContact[];
   liveLocation: LiveLocation;
   audioClip?: AudioClip;
+  photo?: EvidencePhoto;
   helpfulNote: string;
   scenarioId: ScenarioId | 'custom_check' | 'live_sos';
   scenarioTitle: string;
