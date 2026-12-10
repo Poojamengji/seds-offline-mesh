@@ -70,3 +70,22 @@ export function shortHash(hash: string | undefined): string {
   if (!hash) return '—';
   return `${hash.slice(0, 10)}…`;
 }
+
+export async function verifyAlertChain(
+  alertsNewestFirst: SavedAlertRecord[],
+): Promise<{ ok: boolean; brokenAtId?: string }> {
+  // alerts are stored newest-first.
+  for (let i = 0; i < alertsNewestFirst.length; i += 1) {
+    const alert = alertsNewestFirst[i];
+    const prev = alertsNewestFirst[i + 1];
+    const expectedPrev = prev?.chainHash;
+    if (alert.prevHash !== expectedPrev) {
+      return { ok: false, brokenAtId: alert.id };
+    }
+    const rebuilt = await buildAlertChainHash(alert, expectedPrev);
+    if (rebuilt.chainHash !== alert.chainHash) {
+      return { ok: false, brokenAtId: alert.id };
+    }
+  }
+  return { ok: true };
+}

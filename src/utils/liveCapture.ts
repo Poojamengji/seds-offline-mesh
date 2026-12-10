@@ -179,15 +179,10 @@ export function isSoundMonitorActive(): boolean {
 
 // Spoken emergency words (English / Hinglish / Hindi). Matched case-insensitively.
 const EMERGENCY_PHRASES = [
+  // English
   'help me',
   'help help',
   'help',
-  'bachav',
-  'bachao',
-  'bachaao',
-  'bacha lo',
-  'madad',
-  'madat',
   'save me',
   'emergency',
   'ambulance',
@@ -195,12 +190,44 @@ const EMERGENCY_PHRASES = [
   'i am not safe',
   'danger',
   'sos',
+  'please help',
+  'leave me',
+  // Hindi / Marathi (latin + script)
+  'bachao',
+  'bachaao',
+  'bacha lo',
+  'bachav',
+  'madad',
+  'madat',
+  'khatra',
+  'chhodo',
+  'chhod do',
   'मदद',
   'बचाओ',
   'बचाव',
   'खतरा',
   'एम्बुलेंस',
   'पुलिस',
+  // Kannada (common transliterations)
+  'kapaadi',
+  'kapadi',
+  'sahaaya',
+  'sahaya',
+  'ulisi',
+  // Tamil (transliterations)
+  'kaapathunga',
+  'kapathunga',
+  'udavi',
+  'abatham',
+  // Telugu (transliterations)
+  'kapadandi',
+  'saayam',
+  'sahayam',
+  'apayam',
+  // Malayalam (transliterations)
+  'sahaayikkoo',
+  'sahayikko',
+  'rakshikko',
 ];
 
 export function matchEmergencyPhrase(transcript: string): string | null {
@@ -291,6 +318,13 @@ export function startLiveVoiceKeywordMonitor(
         errorCount += 1;
         if (errorCount >= 5) {
           stopped = true;
+          activeKeywordCleanup = null;
+          if (restartTimer !== null) window.clearTimeout(restartTimer);
+          try {
+            recognizer?.stop();
+          } catch {
+            // ignore
+          }
           onStatusChange?.(false);
         }
       };
@@ -488,113 +522,190 @@ export interface ActiveAudioRecorder {
   promise: Promise<AudioClip | null>;
 }
 
-export function startAudioCapture(maxDurationMs = 20_000): ActiveAudioRecorder {
-  let mediaRecorder: MediaRecorder | null = null;
-  let stream: MediaStream | null = null;
-  let stoppedEarly = false;
-  let timeoutId: number | null = null;
+function encodeWav(samples: Float32Array, sampleRate: number): string {
+  // 16-bit PCM mono WAV. Small and universally accepted (email/playback).
+  const bytesPerSample = 2;
+  const buffer = new ArrayBuffer(44 + samples.length * bytesPerSample);
+  const view = new DataView(buffer);
 
-  const stop = () => {
-    stoppedEarly = true;
+  const writeString = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) {
+      view.setUint8(offset + i, value.charCodeAt(i));
+    }
+  };
+
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * bytesPerSample, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, 16, true); // bits per sample
+  writeString(36, 'data');
+  view.setUint32(40, samples.length * bytesPerSample, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+function mergeFloat32(chunks: Float32Array[], totalLength: number): Float32Array {
+  const merged = new Float32Array(totalLength);
+  let offset = 0;
+  for (const part of chunks) {
+    merged.set(part, offset);
+    offset += part.length;
+  }
+  return merged;
+}
+
+export function startAudioCapture(maxDurationMs = 20_000): ActiveAudioRecorder {
+  let stream: MediaStream | null = null;
+  let audioCtx: AudioContext | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let silentGain: GainNode | null = null;
+  let stopped = false;
+  let settled = false;
+  let timeoutId: number | null = null;
+  let resolvePromise: ((value: AudioClip | null) => void) | null = null;
+
+  const chunks: Float32Array[] = [];
+  let totalLength = 0;
+  let startedAt = Date.now();
+  let sampleRate = 16000;
+
+  const cleanup = () => {
     if (timeoutId !== null) {
       window.clearTimeout(timeoutId);
+      timeoutId = null;
     }
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
+    try {
+      processor?.disconnect();
+      source?.disconnect();
+      silentGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    processor = null;
+    source = null;
+    silentGain = null;
+    if (audioCtx) {
+      const ctx = audioCtx;
+      audioCtx = null;
+      void ctx.close().catch(() => {});
+    }
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+  };
+
+  const finish = (clip: AudioClip | null) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    resolvePromise?.(clip);
+  };
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+
+    const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    const capturedChunks = chunks.slice();
+    const capturedLength = totalLength;
+    const capturedRate = sampleRate;
+
+    // No samples captured (blocked/empty) -> no fake clip.
+    if (capturedLength === 0) {
+      finish(null);
+      return;
+    }
+
+    try {
+      const merged = mergeFloat32(capturedChunks, capturedLength);
+      const dataUrl = encodeWav(merged, capturedRate);
+      finish({
+        dataUrl,
+        durationSec,
+        capturedAt: new Date().toISOString(),
+        mimeType: 'audio/wav',
+      });
+    } catch {
+      finish(null);
     }
   };
 
   const promise = new Promise<AudioClip | null>((resolve) => {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
+    resolvePromise = resolve;
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       resolve(null);
       return;
     }
 
-    const startedAt = Date.now();
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctor) {
+      resolve(null);
+      return;
+    }
+
+    startedAt = Date.now();
 
     navigator.mediaDevices
       .getUserMedia({ audio: true })
       .then((micStream) => {
         stream = micStream;
-        if (stoppedEarly) {
+        if (stopped) {
           stream.getTracks().forEach((t) => t.stop());
+          stream = null;
           resolve(null);
           return;
         }
 
-        const preferredTypes = [
-          'audio/webm;codecs=opus',
-          'audio/webm',
-          'audio/mp4',
-          'audio/ogg',
-        ];
-        const mimeType =
-          preferredTypes.find((type) => MediaRecorder.isTypeSupported(type)) ?? '';
+        audioCtx = new Ctor();
+        sampleRate = audioCtx.sampleRate || 16000;
+        source = audioCtx.createMediaStreamSource(micStream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        silentGain = audioCtx.createGain();
+        silentGain.gain.value = 0;
 
-        mediaRecorder = mimeType
-          ? new MediaRecorder(micStream, { mimeType })
-          : new MediaRecorder(micStream);
-
-        const chunks: BlobPart[] = [];
-        mediaRecorder.ondataavailable = (event) => {
-          if (event.data && event.data.size > 0) {
-            chunks.push(event.data);
-          }
+        processor.onaudioprocess = (event) => {
+          if (stopped) return;
+          const input = event.inputBuffer.getChannelData(0);
+          chunks.push(new Float32Array(input));
+          totalLength += input.length;
         };
 
-        mediaRecorder.onerror = () => {
-          micStream.getTracks().forEach((t) => t.stop());
-          resolve(null);
-        };
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(audioCtx.destination);
 
-        mediaRecorder.onstop = () => {
-          micStream.getTracks().forEach((t) => t.stop());
-          const durationSec = Math.max(
-            1,
-            Math.round((Date.now() - startedAt) / 1000),
-          );
-          const resolvedMime = mediaRecorder?.mimeType || mimeType || 'audio/webm';
-          const blob = new Blob(chunks, { type: resolvedMime });
-
-          if (blob.size === 0) {
-            resolve(null);
-            return;
-          }
-
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-            if (!dataUrl) {
-              resolve(null);
-              return;
-            }
-            resolve({
-              dataUrl,
-              durationSec,
-              capturedAt: new Date().toISOString(),
-              mimeType: resolvedMime,
-            });
-          };
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        };
-
-        mediaRecorder.start(1000);
         timeoutId = window.setTimeout(() => {
-          if (mediaRecorder && mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
+          stop();
         }, maxDurationMs);
       })
       .catch(() => {
-        if (stream) {
-          stream.getTracks().forEach((t) => t.stop());
-        }
-        resolve(null);
+        finish(null);
       });
   });
 

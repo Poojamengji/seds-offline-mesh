@@ -34,7 +34,7 @@ import {
 } from '../utils/liveCapture';
 import { resolveProfileFromList } from '../utils/meshStorage';
 import { downloadIncidentReport } from '../utils/incidentReport';
-import { shortHash } from '../utils/evidenceChain';
+import { shortHash, verifyAlertChain } from '../utils/evidenceChain';
 import { SafeImage } from './SafeImage';
 
 interface RightOutputFeedProps {
@@ -67,6 +67,13 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
   onRefreshSummary,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [chainStatus, setChainStatus] = useState<'idle' | 'checking' | 'ok' | 'broken'>('idle');
+
+  const handleVerifyChain = async () => {
+    setChainStatus('checking');
+    const result = await verifyAlertChain(alerts);
+    setChainStatus(result.ok ? 'ok' : 'broken');
+  };
 
   const activeAlert =
     alerts.find((a) => a.id === selectedAlertId) ?? alerts[0] ?? null;
@@ -152,6 +159,27 @@ export const RightOutputFeed: React.FC<RightOutputFeedProps> = ({
                     Copy
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleVerifyChain()}
+                title="Verify the tamper-evident SHA-256 evidence chain"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border rounded-lg cursor-pointer ${
+                  chainStatus === 'ok'
+                    ? 'text-emerald-800 bg-emerald-100/80 border-emerald-300'
+                    : chainStatus === 'broken'
+                      ? 'text-red-800 bg-red-100/80 border-red-300'
+                      : 'text-slate-700 bg-white/75 border-white/70 hover:border-teal-400'
+                }`}
+              >
+                <Fingerprint className={`w-3 h-3 ${chainStatus === 'checking' ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                {chainStatus === 'ok'
+                  ? 'Chain verified'
+                  : chainStatus === 'broken'
+                    ? 'Chain broken'
+                    : chainStatus === 'checking'
+                      ? 'Verifying…'
+                      : 'Verify chain'}
               </button>
               <button
                 type="button"

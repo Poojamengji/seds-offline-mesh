@@ -179,13 +179,17 @@ function voiceAttachment(audioClip: Record<string, unknown> | undefined): {
   }
 
   const normalizedMimeType = mimeType.split(';')[0].trim().toLowerCase();
-  const extension = normalizedMimeType.includes('mp4')
-    ? 'mp4'
-    : normalizedMimeType.includes('ogg')
-      ? 'ogg'
-      : normalizedMimeType.includes('mpeg') || normalizedMimeType.includes('mp3')
-        ? 'mp3'
-        : 'webm';
+  const extension = normalizedMimeType.includes('wav') || normalizedMimeType.includes('wave')
+    ? 'wav'
+    : normalizedMimeType.includes('mp4') || normalizedMimeType.includes('m4a')
+      ? 'm4a'
+      : normalizedMimeType.includes('ogg')
+        ? 'ogg'
+        : normalizedMimeType.includes('mpeg') || normalizedMimeType.includes('mp3')
+          ? 'mp3'
+          : normalizedMimeType.includes('webm')
+            ? 'webm'
+            : 'wav';
 
   return {
     filename: `seds-voice-recording.${extension}`,
@@ -665,7 +669,34 @@ async function startServer() {
     alertTitle?: string;
   }
 
+  const GUARDIAN_FILE = path.resolve(__dirname, '.seds-guardian.json');
   const guardianSessions = new Map<string, GuardianSession>();
+
+  const persistGuardianSessions = () => {
+    try {
+      const now = Date.now();
+      const entries = [...guardianSessions.values()].filter(
+        (s) => now - Date.parse(s.updatedAt) < 6 * 60 * 60 * 1000,
+      );
+      fs.writeFileSync(GUARDIAN_FILE, JSON.stringify(entries), 'utf-8');
+    } catch {
+      // demo-only persistence
+    }
+  };
+
+  try {
+    if (fs.existsSync(GUARDIAN_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(GUARDIAN_FILE, 'utf-8')) as GuardianSession[];
+      const now = Date.now();
+      for (const s of raw || []) {
+        if (s?.token && now - Date.parse(s.updatedAt) < 6 * 60 * 60 * 1000) {
+          guardianSessions.set(s.token, s);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
 
   const readGuardianLocation = (
     value: unknown,
@@ -705,6 +736,7 @@ async function startServer() {
       status: 'watching',
       location: readGuardianLocation(body?.location),
     });
+    persistGuardianSessions();
     res.json({ token, path: `/guardian/${token}` });
   });
 
@@ -724,6 +756,7 @@ async function startServer() {
       session.alertTitle = body.alertTitle;
     }
     session.updatedAt = new Date().toISOString();
+    persistGuardianSessions();
     res.json({ ok: true });
   });
 
@@ -849,6 +882,34 @@ async function startServer() {
 </script>
 </body>
 </html>`);
+  });
+
+  // ------------------------- Responder dashboard -------------------------
+  app.get('/api/alerts', (_req, res) => {
+    res.json({ alerts: (serverState.alerts || []).slice(0, 50) });
+  });
+
+  app.get('/dashboard', (_req, res) => {
+    const html = '<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>' +
+      '<title>SEDS - Responder Dashboard</title>' +
+      '<style>body{margin:0;font-family:ui-sans-serif,system-ui;background:#081716;color:#f8fafc;padding:20px}.wrap{max-width:1100px;margin:0 auto}' +
+      'h1{margin:0 0 4px;font-size:24px}.muted{color:#94a3b8;font-size:13px}.grid{display:grid;gap:12px;margin-top:16px}' +
+      '.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px}' +
+      '.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}' +
+      '.pill{display:inline-block;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#134e4a;color:#99f6e4}' +
+      '.pill.red{background:#7f1d1d;color:#fecaca}.pill.amber{background:#78350f;color:#fde68a}a{color:#5eead4}' +
+      '.meta{font-size:12px;color:#cbd5e1;margin-top:8px;line-height:1.6}code{font-size:11px;color:#99f6e4;word-break:break-all}</style></head>' +
+      '<body><div class="wrap"><div class="row"><div><div style="font-size:11px;letter-spacing:.25em;color:#5eead4;text-transform:uppercase">SEDS</div>' +
+      '<h1>Responder Dashboard</h1><div class="muted">Live local alert feed. Refreshes every 4 seconds. No dummy data.</div></div>' +
+      '<div class="muted" id="count"></div></div><div class="grid" id="grid"></div></div>' +
+      '<script>async function load(){const r=await fetch("/api/alerts",{cache:"no-store"});const data=await r.json();const alerts=data.alerts||[];' +
+      'document.getElementById("count").textContent=alerts.length+" alert(s)";' +
+      'document.getElementById("grid").innerHTML=alerts.map(a=>{const loc=a.liveLocation&&Number.isFinite(a.liveLocation.lat)?a.liveLocation.lat.toFixed(5)+", "+a.liveLocation.lng.toFixed(5):"No GPS";' +
+      'const map=a.liveLocation&&Number.isFinite(a.liveLocation.lat)?"https://maps.google.com/?q="+a.liveLocation.lat+","+a.liveLocation.lng:"";' +
+      'const pill=a.covert?"<span class=\"pill red\">COVERT DURESS</span>":(a.deliveryStatus==="DELIVERED"?"<span class=\"pill\">DELIVERED</span>":"<span class=\"pill amber\">"+(a.deliveryStatus||"SAVED")+"</span>");' +
+      'return "<div class=\"card\"><div class=\"row\"><div><div style=\"font-weight:700\">"+(a.scenarioTitle||"SOS")+" "+pill+"</div><div class=\"muted\">"+(a.profileName||"")+" · "+new Date(a.createdAt).toLocaleString()+"</div></div>"+(map?"<a href=\""+map+"\" target=\"_blank\" rel=\"noopener\">Open map</a>":"")+"</div><div class=\"meta\"><div><strong>Location:</strong> "+loc+"</div><div><strong>What happened:</strong> "+(a.plainRiskReason||"")+"</div><div><strong>Evidence chain:</strong> <code>"+(a.chainHash||"n/a")+"</code></div>"+(a.prevHash?"<div><strong>Prev hash:</strong> <code>"+a.prevHash+"</code></div>":"")+"<div><strong>Contacts:</strong> "+((a.contactsNotified||[]).map(c=>c.name).join(", ")||"none")+"</div></div></div>";' +
+      '}).join("") || "<div class=\"muted\">No alerts yet.</div>";} load(); setInterval(load,4000);</script></body></html>';
+    res.type('html').send(html);
   });
 
   const { createServer: createViteServer } = await import('vite');

@@ -2196,6 +2196,14 @@ export default function App() {
               </span>
             )}
 
+            <a
+              href="/dashboard"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap shadow-sm"
+            >
+              Dashboard
+            </a>
             <button
               type="button"
               onClick={handleResetDemo}
