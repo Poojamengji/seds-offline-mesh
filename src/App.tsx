@@ -76,6 +76,11 @@ function createAlertId(): string {
 
 const VOICE_RECORDING_MAX_MS = 20_000;
 
+// Prank Guard: automatic triggers get a short cancellable check window.
+const SILENT_CHECK_SECONDS = 8;
+// After an explicit "I'm okay" cancel, stay in a watch-only cooldown.
+const PRANK_COOLDOWN_MS = 60_000;
+
 const DEFAULT_SENSOR_FEED: LiveSensorFeed = {
   isArmed: false,
   gpsActive: false,
@@ -133,6 +138,7 @@ export default function App() {
   const motionTriggerCooldownRef = useRef<number>(0);
   const guardStartingRef = useRef<boolean>(false);
   const shareGpsActionRef = useRef<() => void>(() => {});
+  const escalatePendingCheckRef = useRef<((reason: string) => void) | null>(null);
 
   const [autoRecordAudio, setAutoRecordAudio] = useState<boolean>(true);
   const [isRecordingNow, setIsRecordingNow] = useState<boolean>(false);
@@ -163,10 +169,16 @@ export default function App() {
   const timersRef = useRef<number[]>([]);
   const replayTimersRef = useRef<number[]>([]);
   const guardCleanupRef = useRef<Array<() => void>>([]);
+  const silentCheckClockRef = useRef<number | null>(null);
+  const prankCooldownUntilRef = useRef<number>(0);
 
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current = [];
+    if (silentCheckClockRef.current !== null) {
+      window.clearInterval(silentCheckClockRef.current);
+      silentCheckClockRef.current = null;
+    }
   }, []);
 
   const clearReplayTimers = useCallback(() => {
@@ -860,11 +872,83 @@ export default function App() {
 
   const consumeMotionActionSlot = useCallback((): boolean => {
     const now = Date.now();
+    if (now < prankCooldownUntilRef.current) return false;
+    if (latestRef.current.phaseState === 'checking') {
+      // A second independent signal during the Silent Check escalates at once.
+      escalatePendingCheckRef.current?.('second strong signal');
+      return false;
+    }
     if (latestRef.current.phaseState !== 'idle') return false;
     if (now < motionTriggerCooldownRef.current) return false;
     motionTriggerCooldownRef.current = now + 4000;
     return true;
   }, []);
+
+  const escalatePendingCheck = (reason: string) => {
+    const payload = pendingCheckRef.current;
+    pendingCheckRef.current = null;
+    clearScheduledTimers();
+    if (!payload) return;
+
+    setRemainingSeconds(0);
+    setCurrentStep(4);
+    setPhaseState('alert_sent');
+    setStatusMessage(
+      `Silent check ended (${reason}) - sending live GPS and voice to contacts now.`,
+    );
+    void finalizeAlert(payload);
+  };
+  escalatePendingCheckRef.current = escalatePendingCheck;
+
+  const beginAutoDetectionPipeline = (payload: {
+    profileId: PersonProfileId;
+    scenarioId: ScenarioId | 'custom_check' | 'live_sos';
+    scenarioTitle: string;
+    telemetry: SensorTelemetry;
+    plainRiskReason: string;
+    silentMode: boolean;
+  }) => {
+    const now = Date.now();
+
+    if (now < prankCooldownUntilRef.current) {
+      const leftSec = Math.ceil((prankCooldownUntilRef.current - now) / 1000);
+      setStatusMessage(
+        `Prank Guard: signal detected, but a false-alarm cooldown is active (${leftSec}s left). Still watching - the SOS button always sends.`,
+      );
+      return;
+    }
+
+    if (latestRef.current.phaseState === 'checking') {
+      escalatePendingCheck('another strong signal');
+      return;
+    }
+    if (latestRef.current.phaseState !== 'idle') return;
+
+    clearScheduledTimers();
+
+    if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
+      setIsRecordingNow(true);
+      scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
+    }
+
+    pendingCheckRef.current = payload;
+    setActiveScenarioId(payload.scenarioId);
+    setCurrentStep(3);
+    setPhaseState('checking');
+    setRemainingSeconds(SILENT_CHECK_SECONDS);
+    setStatusMessage(
+      `Possible emergency detected - automatic SOS in ${SILENT_CHECK_SECONDS}s. Hold "I'm okay" only if you are safe.`,
+    );
+
+    const deadline = now + SILENT_CHECK_SECONDS * 1000;
+    silentCheckClockRef.current = window.setInterval(() => {
+      const leftMs = deadline - Date.now();
+      setRemainingSeconds(Math.max(0, Math.ceil(leftMs / 1000)));
+      if (leftMs <= 0) {
+        escalatePendingCheck('no response');
+      }
+    }, 250);
+  };
 
   const handleRequestMicrophone = async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -1084,7 +1168,7 @@ export default function App() {
     }
 
     const prof = latestRef.current.activeProfile;
-    beginLiveDetectionPipeline({
+    beginAutoDetectionPipeline({
       profileId: prof.id,
       scenarioId: 'live_sos',
       scenarioTitle: `Shake Detected - ${event.intensity.toUpperCase()} Motion`,
@@ -1102,8 +1186,8 @@ export default function App() {
     if (!consumeMotionActionSlot()) return;
 
     const prof = latestRef.current.activeProfile;
-    setStatusMessage('Sustained scream / loud distress detected - sending real-time SOS...');
-    beginLiveDetectionPipeline({
+    setStatusMessage('Sustained scream / loud distress detected - starting Silent Check...');
+    beginAutoDetectionPipeline({
       profileId: prof.id,
       scenarioId: 'live_sos',
       scenarioTitle: 'Scream / Loud Distress Detected',
@@ -1197,7 +1281,7 @@ export default function App() {
             }));
             if (impactG >= 3.2 && consumeMotionActionSlot()) {
               const prof = latestRef.current.activeProfile;
-              beginLiveDetectionPipeline({
+              beginAutoDetectionPipeline({
                 profileId: prof.id,
                 scenarioId: 'live_sos',
                 scenarioTitle: 'Sudden Movement / Impact Detected',
@@ -1362,21 +1446,32 @@ export default function App() {
   };
 
   const handleImOkayCancel = () => {
+    if (!pendingCheckRef.current) return;
+    if (latestRef.current.phaseState !== 'checking') return;
+
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
+    prankCooldownUntilRef.current = Date.now() + PRANK_COOLDOWN_MS;
+    motionTriggerCooldownRef.current = Math.max(
+      motionTriggerCooldownRef.current,
+      prankCooldownUntilRef.current,
+    );
+    setRemainingSeconds(0);
     setPhaseState('false_alarm_cleared');
     setFalseAlarmClearedCount((c) => c + 1);
-    setStatusMessage('Cancelled — no alert sent.');
+    setCurrentStep(2);
+    setStatusMessage(
+      'False alarm cancelled by deliberate hold - no alert sent. Prank Guard is watch-only for 60s; the SOS button still sends instantly.',
+    );
   };
 
   const handleSendHelpNow = () => {
-    clearScheduledTimers();
     if (pendingCheckRef.current) {
-      const payload = pendingCheckRef.current;
-      pendingCheckRef.current = null;
-      void finalizeAlert(payload);
+      escalatePendingCheck('user pressed Send help now');
+      return;
     }
+    handleTriggerRealSosNow();
   };
 
   const handleToggleInternet = (connected: boolean) => {
@@ -1511,6 +1606,9 @@ export default function App() {
     clearReplayTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
+    prankCooldownUntilRef.current = 0;
+    motionTriggerCooldownRef.current = 0;
+    setRemainingSeconds(0);
     setAlerts([]);
     setSelectedAlertId(null);
     clearAlertsFromStorage();
@@ -1696,6 +1794,7 @@ export default function App() {
               silentMode={silentMode}
               isConnected={isConnected}
               remainingSeconds={remainingSeconds}
+              isPrankGuardCheck={pendingCheckRef.current !== null}
               falseAlarmClearedCount={falseAlarmClearedCount}
               onImOkayCancel={handleImOkayCancel}
               onSendHelpNow={handleSendHelpNow}

@@ -52,7 +52,68 @@ interface CenterActionStageProps {
   falseAlarmClearedCount: number;
   onImOkayCancel: () => void;
   onSendHelpNow: () => void;
+  isPrankGuardCheck?: boolean;
 }
+
+const HOLD_MS = 1000;
+
+const HoldToCancelButton: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
+  const [progress, setProgress] = useState(0);
+  const holdTimerRef = React.useRef<number | null>(null);
+  const holdStartRef = React.useRef(0);
+
+  const stopHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setProgress(0);
+  };
+
+  const startHold = () => {
+    if (holdTimerRef.current !== null) return;
+    holdStartRef.current = Date.now();
+    holdTimerRef.current = window.setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - holdStartRef.current) / HOLD_MS) * 100);
+      setProgress(pct);
+      if (pct >= 100) {
+        stopHold();
+        onCancel();
+      }
+    }, 40);
+  };
+
+  React.useEffect(() => stopHold, []);
+
+  return (
+    <button
+      type="button"
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        startHold();
+      }}
+      onPointerUp={stopHold}
+      onPointerLeave={stopHold}
+      onPointerCancel={stopHold}
+      onKeyDown={(event) => {
+        if (event.key === ' ' || event.key === 'Enter') {
+          event.preventDefault();
+          startHold();
+        }
+      }}
+      onKeyUp={stopHold}
+      className="relative overflow-hidden px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer select-none"
+      aria-label="Hold for 1 second to cancel this false alarm"
+    >
+      <span
+        className="absolute inset-y-0 left-0 bg-teal-300/60 transition-[width] duration-75"
+        style={{ width: `${progress}%` }}
+        aria-hidden="true"
+      />
+      <span className="relative">Hold &quot;I&apos;m okay&quot; 1s</span>
+    </button>
+  );
+};
 
 const SCENARIO_META: Record<
   ScenarioId,
@@ -112,6 +173,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
   falseAlarmClearedCount,
   onImOkayCancel,
   onSendHelpNow,
+  isPrankGuardCheck = false,
 }) => {
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -472,34 +534,28 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
 
           <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-medium text-slate-700">
-              {phaseState === 'checking' && currentStep === 3
-                ? `Silent verification (${remainingSeconds}s) — alerting contacts automatically`
+              {phaseState === 'checking' && currentStep === 3 && isPrankGuardCheck
+                ? `Prank Guard silent check: auto-SOS in ${remainingSeconds}s unless you hold "I'm okay".`
                 : phaseState === 'alert_sent' && !isConnected
                   ? 'Saved offline with GPS & audio.'
                   : statusMessage}
             </div>
 
             <div className="flex items-center gap-2">
-              {phaseState === 'checking' && currentStep === 3 ? (
+              {phaseState === 'checking' && currentStep === 3 && isPrankGuardCheck ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={onImOkayCancel}
-                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer"
-                  >
-                    I&apos;m Okay
-                  </button>
+                  <HoldToCancelButton onCancel={onImOkayCancel} />
                   <button
                     type="button"
                     onClick={onSendHelpNow}
                     className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 cursor-pointer"
                   >
-                    Send Now
+                    Send help now
                   </button>
                 </>
               ) : (
                 <span className="text-[11px] text-slate-500 tabular-nums">
-                  {silentMode ? 'Silent' : 'Standard'} · Blocked: {falseAlarmClearedCount}
+                  {silentMode ? 'Silent' : 'Standard'} - Prank Guard blocked: {falseAlarmClearedCount}
                 </span>
               )}
             </div>
