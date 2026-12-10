@@ -654,7 +654,7 @@ export default function App() {
 
     if (!coords) {
       setStatusMessage(
-        'Real-time location unavailable. Enable precise location to add a protected person.',
+        'Real-time location unavailable. Turn on phone GPS and tap Live GPS / People > Enable Live Location, then try again.',
       );
       return;
     }
@@ -782,7 +782,7 @@ export default function App() {
         setCurrentStep(1);
         setActiveScenarioId(null);
         setStatusMessage(
-          'Real-time location unavailable. Enable precise location to send an alert.',
+          'Real-time location unavailable. Turn on phone GPS and allow Location permission, then tap the Live GPS chip and try SOS again.',
         );
         return;
       }
@@ -1472,7 +1472,7 @@ export default function App() {
 
     if (!freshLoc) {
       setStatusMessage(
-        'Real-time location unavailable. Enable precise location to share GPS.',
+        'Real-time location unavailable. Turn on phone GPS and allow Location permission, then try again.',
       );
       return;
     }

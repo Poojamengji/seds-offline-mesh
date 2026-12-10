@@ -77,8 +77,8 @@ export async function captureLiveLocation(
   try {
     const pos = await getPositionOnce({
       enableHighAccuracy: true,
-      timeout: 4500,
-      maximumAge: 30000,
+      timeout: 8000,
+      maximumAge: 120000,
     });
     return {
       lat: pos.coords.latitude,
@@ -87,7 +87,7 @@ export async function captureLiveLocation(
       source: 'live_gps',
       label: locationLabel,
       updatedAt: new Date().toISOString(),
-      statusNote: `Live device GPS locked (±${Math.round(pos.coords.accuracy)}m).`,
+      statusNote: `Live device GPS locked (~${Math.round(pos.coords.accuracy)}m).`,
     };
   } catch (err) {
     const geoErr = err as GeolocationPositionError | undefined;
@@ -96,8 +96,8 @@ export async function captureLiveLocation(
     try {
       const pos = await getPositionOnce({
         enableHighAccuracy: false,
-        timeout: 4500,
-        maximumAge: 60000,
+        timeout: 8000,
+        maximumAge: 300000,
       });
       return {
         lat: pos.coords.latitude,
@@ -106,13 +106,47 @@ export async function captureLiveLocation(
         source: 'live_gps',
         label: locationLabel,
         updatedAt: new Date().toISOString(),
-        statusNote: `Live location locked (±${Math.round(pos.coords.accuracy)}m).`,
+        statusNote: `Live location locked (~${Math.round(pos.coords.accuracy)}m).`,
       };
     } catch {
-      return null;
+      // Last resort: wait briefly for a watchPosition fix.
+      return await new Promise<LiveLocation | null>((resolve) => {
+        let done = false;
+        let watchId: number | null = null;
+        const finish = (value: LiveLocation | null) => {
+          if (done) return;
+          done = true;
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          window.clearTimeout(timer);
+          resolve(value);
+        };
+        const timer = window.setTimeout(() => finish(null), 7000);
+        try {
+          watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              finish({
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                accuracyM: Math.round(pos.coords.accuracy),
+                source: 'live_gps',
+                label: locationLabel,
+                updatedAt: new Date().toISOString(),
+                statusNote: `Live GPS locked (~${Math.round(pos.coords.accuracy)}m).`,
+              });
+            },
+            (watchErr) => {
+              if (watchErr?.code === 1) finish(null);
+            },
+            { enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 },
+          );
+        } catch {
+          finish(null);
+        }
+      });
     }
   }
 }
+
 export function watchLiveLocation(
   label: string,
   onUpdate: (loc: LiveLocation) => void,
