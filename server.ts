@@ -223,6 +223,7 @@ async function startServer() {
     let from = '';
     let gmailUser = '';
     let gmailAppPassword = '';
+    const brevoApiKey = process.env.BREVO_API_KEY?.trim() ?? '';
 
     if (emailProvider === 'gmail') {
       gmailUser = process.env.GMAIL_USER?.trim() ?? '';
@@ -255,10 +256,10 @@ async function startServer() {
         '';
       from = process.env.BREVO_FROM?.trim() || process.env.SMTP_FROM?.trim() || '';
 
-      if (!gmailUser || !gmailAppPassword || !from) {
+      if (!from || (!brevoApiKey && (!gmailUser || !gmailAppPassword))) {
         res.status(503).json({
           error:
-            'Brevo email is not configured. Set EMAIL_PROVIDER=brevo, BREVO_SMTP_USER, BREVO_SMTP_KEY, BREVO_FROM. Verify BREVO_FROM sender in Brevo; no paid domain required.',
+            'Brevo email is not configured. Set EMAIL_PROVIDER=brevo, BREVO_FROM, and BREVO_API_KEY (recommended), or BREVO_SMTP_USER + BREVO_SMTP_KEY. Verify BREVO_FROM sender in Brevo; no paid domain required.',
           emailNotConfigured: true,
         });
         return;
@@ -310,6 +311,7 @@ async function startServer() {
       `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`,
       `Google Maps: ${mapUrl}`,
       voiceNote,
+      'Also escalated to: Emergency Services 112 (demo target - tap-to-call only).',
     ].join('\n');
 
     const html = `
@@ -321,9 +323,55 @@ async function startServer() {
       <p><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
       <p><a href="${mapUrl}">Open live GPS map</a></p>
       <p>${escapeHtml(voiceNote)}</p>
+      <p><strong>Also escalated to:</strong> Emergency Services 112 (demo target - tap-to-call only).</p>
     `;
 
     try {
+      // Brevo HTTP API works from any IP (SMTP keys are often IP-locked).
+      if (emailProvider === 'brevo' && brevoApiKey) {
+        const senderMatch = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+        const sender = senderMatch
+          ? {
+              email: senderMatch[2].trim(),
+              name: senderMatch[1].trim() || undefined,
+            }
+          : { email: from.trim() };
+
+        const brevoResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoApiKey,
+            'content-type': 'application/json',
+            accept: 'application/json',
+          },
+          body: JSON.stringify({
+            sender,
+            to: recipients.map((email) => ({ email })),
+            subject,
+            htmlContent: html,
+            textContent: text,
+            attachment: voice
+              ? [{ name: voice.filename, content: voice.content }]
+              : [],
+          }),
+        });
+
+        if (!brevoResponse.ok) {
+          const errorText = await brevoResponse.text();
+          throw new Error(
+            `Brevo API rejected request (${brevoResponse.status}): ${errorText.slice(0, 300)}`,
+          );
+        }
+
+        res.json({
+          ok: true,
+          recipients: recipients.length,
+          voiceAttached: Boolean(voice),
+          provider: 'brevo-api',
+        });
+        return;
+      }
+
       if (emailProvider === 'gmail' || emailProvider === 'brevo') {
         const nodemailer = await import('nodemailer');
         const isBrevo = emailProvider === 'brevo';

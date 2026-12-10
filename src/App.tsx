@@ -717,6 +717,10 @@ export default function App() {
 
       setLiveLocation(resolvedLocation);
 
+      // Each SOS must carry its own fresh clip. Without this, a later alert
+      // would silently reuse the first recording.
+      setDraftAudioClip(null);
+
       const primaryContactSummary =
         contacts.length > 0
           ? contacts
@@ -860,6 +864,16 @@ export default function App() {
     }
   };
 
+  const ringAlarm = useCallback(() => {
+    startAlarmSiren();
+    setAlarmRinging(true);
+  }, []);
+
+  const silenceAlarm = useCallback(() => {
+    stopAlarmSiren();
+    setAlarmRinging(false);
+  }, []);
+
   const beginLiveDetectionPipeline = useCallback(
     (payload: {
       profileId: PersonProfileId;
@@ -870,13 +884,27 @@ export default function App() {
       silentMode: boolean;
     }) => {
       clearScheduledTimers();
-      stopScenarioRecorder();
+      // Voice-triggered alerts ring the siren too.
+      ringAlarm();
 
-      if (latestRef.current.autoRecordAudio && !latestRef.current.draftAudioClip) {
+      // Keep a clip that is already recording (e.g. from the shake check).
+      // Otherwise grab a short clip, then send without waiting for the 20s cap.
+      if (
+        !scenarioRecorderRef.current &&
+        latestRef.current.autoRecordAudio &&
+        !latestRef.current.draftAudioClip
+      ) {
         setIsRecordingNow(true);
-        scenarioRecorderRef.current = startAudioCapture(VOICE_RECORDING_MAX_MS);
+        const recorder = startAudioCapture(VOICE_RECORDING_MAX_MS);
+        scenarioRecorderRef.current = recorder;
+        void recorder.promise.then((clip) => {
+          setIsRecordingNow(false);
+          if (clip) setDraftAudioClip(clip);
+        });
+        window.setTimeout(() => recorder.stop(), 3000);
+      } else {
+        scenarioRecorderRef.current?.stop();
       }
-
       setActiveScenarioId(payload.scenarioId);
       setCurrentStep(4);
       setPhaseState('alert_sent');
@@ -888,7 +916,7 @@ export default function App() {
 
       void finalizeAlert(payload);
     },
-    [clearScheduledTimers, finalizeAlert],
+    [clearScheduledTimers, finalizeAlert, ringAlarm],
   );
 
   const consumeMotionActionSlot = useCallback((): boolean => {
@@ -988,16 +1016,6 @@ export default function App() {
       }
     }, 250);
   };
-
-  const ringAlarm = useCallback(() => {
-    startAlarmSiren();
-    setAlarmRinging(true);
-  }, []);
-
-  const silenceAlarm = useCallback(() => {
-    stopAlarmSiren();
-    setAlarmRinging(false);
-  }, []);
 
   const startVoiceGuard = useCallback(() => {
     if (isSoundMonitorActive()) return;
@@ -1275,11 +1293,15 @@ export default function App() {
   };
 
   const handleVoiceDangerDetected = () => {
+    // While the 20s "I'm OK" window is open the siren is playing; the mic can
+    // hear the siren itself. Do not treat that echo as a scream. Spoken
+    // distress phrases still escalate instantly (see keyword handler).
+    if (latestRef.current.phaseState === 'checking') return;
     if (!consumeMotionActionSlot()) return;
 
     const prof = latestRef.current.activeProfile;
-    setStatusMessage('Sustained scream / loud distress detected - starting Silent Check...');
-    beginAutoDetectionPipeline({
+    setStatusMessage('Sustained scream / loud distress detected - sending alert now...');
+    beginLiveDetectionPipeline({
       profileId: prof.id,
       scenarioId: 'live_sos',
       scenarioTitle: 'Scream / Loud Distress Detected',
@@ -1301,14 +1323,20 @@ export default function App() {
   voiceDangerRef.current = handleVoiceDangerDetected;
 
   const handleVoiceKeywordDetected = (phrase: string) => {
+    if (latestRef.current.phaseState === 'checking') {
+      // Real spoken distress words during the countdown escalate at once.
+      setStatusMessage(`Voice phrase "${phrase}" detected - sending alert now.`);
+      escalatePendingCheckRef.current?.('voice distress phrase');
+      return;
+    }
     if (latestRef.current.phaseState !== 'idle') return;
     if (!consumeMotionActionSlot()) return;
 
     const prof = latestRef.current.activeProfile;
     setStatusMessage(
-      `Voice phrase "${phrase}" detected - press "I'm OK" within ${SILENT_CHECK_SECONDS}s or the alert auto-sends.`,
+      `Voice phrase "${phrase}" detected - sending alert now...`,
     );
-    beginAutoDetectionPipeline({
+    beginLiveDetectionPipeline({
       profileId: prof.id,
       scenarioId: 'live_sos',
       scenarioTitle: `Voice Distress Phrase - ${phrase}`,
