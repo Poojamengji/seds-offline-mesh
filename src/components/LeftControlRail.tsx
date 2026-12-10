@@ -86,7 +86,6 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
   const [personName, setPersonName] = useState('');
   const [personSituation, setPersonSituation] = useState('');
   const [personNote, setPersonNote] = useState('');
-  const [firstContactName, setFirstContactName] = useState('');
   const [firstContactPhone, setFirstContactPhone] = useState('');
   const [firstContactEmail, setFirstContactEmail] = useState('');
   const [personSilentDefault, setPersonSilentDefault] = useState(true);
@@ -99,14 +98,12 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
 
   const handlePersonSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!personName.trim() || !firstContactName.trim() || !firstContactPhone.trim()) {
-      return;
-    }
+    if (!personName.trim() || !firstContactPhone.trim()) return;
     onAddProfile({
       name: personName.trim(),
       situation: personSituation.trim(),
       helpfulNote: personNote.trim(),
-      contactName: firstContactName.trim(),
+      contactName: '',
       contactPhone: firstContactPhone.trim(),
       contactEmail: firstContactEmail.trim(),
       silentMode: personSilentDefault,
@@ -114,7 +111,6 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
     setPersonName('');
     setPersonSituation('');
     setPersonNote('');
-    setFirstContactName('');
     setFirstContactPhone('');
     setFirstContactEmail('');
     setPersonSilentDefault(true);
@@ -184,26 +180,15 @@ export const LeftControlRail: React.FC<LeftControlRailProps> = ({
               placeholder="Situation"
               className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
             />
-            <div className="grid grid-cols-12 gap-2">
-              <input
-                type="text"
-                required
-                aria-label="Emergency contact name"
-                value={firstContactName}
-                onChange={(e) => setFirstContactName(e.target.value)}
-                placeholder="Contact name"
-                className="col-span-6 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
-              />
-              <input
-                type="tel"
-                required
-                aria-label="Emergency contact phone"
-                value={firstContactPhone}
-                onChange={(e) => setFirstContactPhone(e.target.value)}
-                placeholder="Phone"
-                className="col-span-6 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
-              />
-            </div>
+            <input
+              type="tel"
+              required
+              aria-label="Emergency contact phone"
+              value={firstContactPhone}
+              onChange={(e) => setFirstContactPhone(e.target.value)}
+              placeholder="Contact phone"
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
+            />
             <input
               type="email"
               aria-label="Emergency contact email"
