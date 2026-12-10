@@ -653,11 +653,9 @@ export default function App() {
       }
     }
 
+    // GPS is helpful but should not block saving a person.
     if (!coords) {
-      setStatusMessage(
-        'Real-time location unavailable. Turn on phone GPS and tap Live GPS / People > Enable Live Location, then try again.',
-      );
-      return;
+      setStatusMessage('Saving person without GPS fix (you can enable Live GPS later).');
     }
 
     const newProfile = createCustomPersonProfile(input);
