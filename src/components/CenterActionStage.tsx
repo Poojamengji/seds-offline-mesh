@@ -58,63 +58,16 @@ interface CenterActionStageProps {
 
 const HOLD_MS = 1000;
 
-export const HoldToCancelButton: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
-  const [progress, setProgress] = useState(0);
-  const holdTimerRef = React.useRef<number | null>(null);
-  const holdStartRef = React.useRef(0);
-
-  const stopHold = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearInterval(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    setProgress(0);
-  };
-
-  const startHold = () => {
-    if (holdTimerRef.current !== null) return;
-    holdStartRef.current = Date.now();
-    holdTimerRef.current = window.setInterval(() => {
-      const pct = Math.min(100, ((Date.now() - holdStartRef.current) / HOLD_MS) * 100);
-      setProgress(pct);
-      if (pct >= 100) {
-        stopHold();
-        onCancel();
-      }
-    }, 40);
-  };
-
-  React.useEffect(() => stopHold, []);
-
-  return (
-    <button
-      type="button"
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture?.(event.pointerId);
-        startHold();
-      }}
-      onPointerUp={stopHold}
-      onPointerLeave={stopHold}
-      onPointerCancel={stopHold}
-      onKeyDown={(event) => {
-        if (event.key === ' ' || event.key === 'Enter') {
-          event.preventDefault();
-          startHold();
-        }
-      }}
-      onKeyUp={stopHold}
-      className="relative overflow-hidden px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-teal-50 cursor-pointer select-none"
-      aria-label="Hold for 1 second to cancel this false alarm"
-    >
-      <span
-        className="absolute inset-y-0 left-0 bg-teal-300/60 transition-[width] duration-75"
-        style={{ width: `${progress}%` }}
-        aria-hidden="true"
-      />
-      <span className="relative">Hold &quot;I&apos;m okay&quot; 1s</span>
-    </button>
-  );
-};
+export const HoldToCancelButton: React.FC<{ onCancel: () => void }> = ({ onCancel }) => (
+  <button
+    type="button"
+    onClick={onCancel}
+    className="px-3.5 py-1.5 text-xs font-semibold text-slate-800 bg-white/90 border border-white/80 rounded-lg hover:bg-white shadow-sm cursor-pointer"
+    aria-label="I am okay - cancel this alert"
+  >
+    I&apos;m OK - cancel alert
+  </button>
+);
 
 const SCENARIO_META: Record<
   ScenarioId,
@@ -184,7 +137,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       {/* Top Command Hero + Real-Time Guard & Live SOS */}
       <section
         aria-live="polite"
-        className="relative rounded-2xl overflow-hidden border border-teal-400/45 bg-teal-950 min-h-[210px] flex flex-col justify-between shadow-[0_18px_44px_-22px_rgba(15,118,110,0.38)]"
+        className="relative rounded-2xl overflow-hidden glass-dark border border-teal-300/30 min-h-[210px] flex flex-col justify-between shadow-[0_18px_44px_-22px_rgba(15,118,110,0.38)]"
       >
         <SafeImage
           src={HERO_IMAGE_URL}
@@ -262,7 +215,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 shadow-[0_10px_24px_-18px_rgba(16,185,129,0.3)]"
         >
           <div className="flex items-center gap-2.5 text-xs">
-            <MapPin className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="font-semibold text-slate-900">Live GPS Watch</div>
               <div className="font-mono text-[11px] text-slate-700 tabular-nums truncate">
@@ -304,7 +257,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
             className="flex items-center gap-2.5 text-xs"
             title={liveSensors.motionFallbackNote}
           >
-            <Activity className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+            <Activity className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="font-semibold text-slate-900">
                 Motion &amp; Shake
@@ -332,7 +285,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
       )}
 
       {/* Main Situation Launcher & 4-Step Verification */}
-      <section className="bg-[#e6fffb]/96 backdrop-blur-md border border-teal-300/70 rounded-2xl overflow-hidden shadow-[0_18px_40px_-20px_rgba(17,94,89,0.28)] flex-1 flex flex-col justify-between">
+      <section className="glass-panel rounded-2xl overflow-hidden flex-1 flex flex-col justify-between">
         <div>
           <div className="px-5 py-4 border-b border-teal-100 flex items-center justify-between gap-3">
             <div>
@@ -347,7 +300,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
               type="button"
               onClick={() => setAdvancedOpen((prev) => !prev)}
               aria-expanded={advancedOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:border-slate-500 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:border-slate-500 cursor-pointer"
             >
               <span>Sensors</span>
               {advancedOpen ? (
@@ -487,7 +440,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                             },
                           })
                         }
-                        className="w-full px-1.5 py-1 text-[11px] bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:border-teal-400 cursor-pointer"
+                        className="w-full px-1.5 py-1 text-[11px] bg-white/75 border border-white/70 rounded-md text-slate-900 focus:outline-none focus:border-teal-400 cursor-pointer"
                       >
                         <option value="ignore">Ignore</option>
                         <option value="status">Notify only</option>
@@ -504,7 +457,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
 
         {/* Bottom: 4-Step Live Verification Strip */}
         <div className="border-t border-teal-100">
-          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-teal-100 bg-teal-100/70 border-b border-teal-200">
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/40 bg-white/30 border-b border-white/50">
             {HUMAN_STEPS.map((item) => {
               const isCompleted =
                 phaseState === 'alert_sent'
@@ -529,14 +482,14 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
                       isActive
                         ? 'text-teal-700'
                         : isCompleted
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-600'
                           : 'text-slate-500'
                     }`}
                   >
                     {item.title}
                   </span>
                   {isCompleted && (
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
                   )}
                 </div>
               );
@@ -546,7 +499,7 @@ export const CenterActionStage: React.FC<CenterActionStageProps> = ({
           <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-medium text-slate-700">
               {phaseState === 'checking' && currentStep === 3 && isPrankGuardCheck
-                ? `Prank Guard silent check: auto-SOS in ${remainingSeconds}s unless you hold "I'm okay".`
+                ? `Auto-SOS in ${remainingSeconds}s - press "I'm OK" to cancel, otherwise contacts + 112 are alerted.`
                 : phaseState === 'alert_sent' && !isConnected
                   ? 'Saved offline with GPS & audio.'
                   : statusMessage}

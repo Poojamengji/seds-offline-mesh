@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { RotateCcw, ShieldAlert } from 'lucide-react';
+import { RotateCcw, ShieldAlert, BellRing } from 'lucide-react';
 import { CenterActionStage, HoldToCancelButton } from './components/CenterActionStage';
 import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
 import { RightOutputFeed } from './components/RightOutputFeed';
@@ -84,7 +84,7 @@ function createAlertId(): string {
 const VOICE_RECORDING_MAX_MS = 20_000;
 
 // Prank Guard: automatic triggers get a short cancellable check window.
-const SILENT_CHECK_SECONDS = 10;
+const SILENT_CHECK_SECONDS = 20;
 // After an explicit "I'm okay" cancel, stay in a watch-only cooldown.
 const PRANK_COOLDOWN_MS = 60_000;
 
@@ -147,6 +147,7 @@ export default function App() {
   const [isFetchingGps, setIsFetchingGps] = useState<boolean>(false);
   const [liveSensors, setLiveSensors] = useState<LiveSensorFeed>(DEFAULT_SENSOR_FEED);
   const [micNote, setMicNote] = useState<string>('');
+  const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
   const [shakeSettings, setShakeSettings] = useState<ShakeSettings>(() =>
     loadShakeSettings(),
   );
@@ -919,10 +920,9 @@ export default function App() {
     clearScheduledTimers();
     if (!payload) return;
 
-    // Stop the voice clip now so the alert goes out immediately with ~10s audio
+    // Stop the voice clip now so the alert goes out immediately with the captured audio
     // instead of waiting for the 20s cap.
     scenarioRecorderRef.current?.stop();
-    stopAlarmSiren();
     setRemainingSeconds(0);
     setCurrentStep(4);
     setPhaseState('alert_sent');
@@ -969,14 +969,14 @@ export default function App() {
       });
     }
     // Ring immediately, loudly, until cancelled or sent.
-    startAlarmSiren();
+    ringAlarm();
     pendingCheckRef.current = payload;
     setActiveScenarioId(payload.scenarioId);
     setCurrentStep(3);
     setPhaseState('checking');
     setRemainingSeconds(SILENT_CHECK_SECONDS);
     setStatusMessage(
-      `Possible emergency detected - automatic SOS in ${SILENT_CHECK_SECONDS}s. Hold "I'm okay" only if you are safe.`,
+      `Danger detected - press "I'm OK" within ${SILENT_CHECK_SECONDS}s or the alert auto-sends to contacts + 112.`,
     );
 
     const deadline = now + SILENT_CHECK_SECONDS * 1000;
@@ -988,6 +988,16 @@ export default function App() {
       }
     }, 250);
   };
+
+  const ringAlarm = useCallback(() => {
+    startAlarmSiren();
+    setAlarmRinging(true);
+  }, []);
+
+  const silenceAlarm = useCallback(() => {
+    stopAlarmSiren();
+    setAlarmRinging(false);
+  }, []);
 
   const startVoiceGuard = useCallback(() => {
     if (isSoundMonitorActive()) return;
@@ -1296,7 +1306,7 @@ export default function App() {
 
     const prof = latestRef.current.activeProfile;
     setStatusMessage(
-      `Voice phrase "${phrase}" detected - 10s Silent Check started. Hold "I'm okay" only if safe.`,
+      `Voice phrase "${phrase}" detected - press "I'm OK" within ${SILENT_CHECK_SECONDS}s or the alert auto-sends.`,
     );
     beginAutoDetectionPipeline({
       profileId: prof.id,
@@ -1446,7 +1456,7 @@ export default function App() {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
-    startAlarmSiren();
+    ringAlarm();
 
     if (autoRecordAudio && !draftAudioClip) {
       setIsRecordingNow(true);
@@ -1475,7 +1485,6 @@ export default function App() {
 
     const t = window.setTimeout(() => {
       scenarioRecorderRef.current?.stop();
-      stopAlarmSiren();
       void finalizeAlert({
         profileId: activeProfile.id,
         scenarioId: 'live_sos',
@@ -1494,7 +1503,7 @@ export default function App() {
   const handleSelectProfile = (profileId: PersonProfileId) => {
     clearScheduledTimers();
     stopScenarioRecorder();
-    stopAlarmSiren();
+    silenceAlarm();
     pendingCheckRef.current = null;
     setSelectedProfileId(profileId);
     const next = resolveProfileFromList(profiles, profileId);
@@ -1563,7 +1572,7 @@ export default function App() {
     clearScheduledTimers();
     stopScenarioRecorder();
     pendingCheckRef.current = null;
-    stopAlarmSiren();
+    silenceAlarm();
     prankCooldownUntilRef.current = Date.now() + PRANK_COOLDOWN_MS;
     motionTriggerCooldownRef.current = Math.max(
       motionTriggerCooldownRef.current,
@@ -1717,7 +1726,7 @@ export default function App() {
     clearScheduledTimers();
     clearReplayTimers();
     stopScenarioRecorder();
-    stopAlarmSiren();
+    silenceAlarm();
     pendingCheckRef.current = null;
     prankCooldownUntilRef.current = 0;
     motionTriggerCooldownRef.current = 0;
@@ -1769,19 +1778,19 @@ export default function App() {
 
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#5eead4_0%,#99f6e4_16%,#ccfbf1_42%,#f1f5f9_100%)] text-slate-900 flex flex-col relative">
+    <div className="min-h-screen bg-[linear-gradient(165deg,#0b3b3a_0%,#0f5f5a_14%,#2f8f86_32%,#8fd8ce_52%,#d9f2ec_72%,#f0f8f6_100%)] bg-cover text-slate-900 flex flex-col relative">
       {/* Atmospheric ambient glows */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-0"
         style={{
           background:
-            'radial-gradient(ellipse 60% 40% at 12% 0%, rgba(15,118,110, 0.42) 0%, rgba(15,118,110, 0) 68%), radial-gradient(ellipse 45% 35% at 88% 6%, rgba(20,184,166, 0.34) 0%, rgba(20,184,166, 0) 68%), radial-gradient(ellipse 40% 25% at 50% 100%, rgba(244, 63, 94, 0.12) 0%, rgba(14, 116, 144, 0) 75%)',
+            'radial-gradient(ellipse 60% 40% at 12% 0%, rgba(15,118,110, 0.55) 0%, rgba(15,118,110, 0) 68%), radial-gradient(ellipse 45% 35% at 88% 6%, rgba(20,184,166, 0.45) 0%, rgba(20,184,166, 0) 68%), radial-gradient(ellipse 40% 30% at 50% 100%, rgba(244, 63, 94, 0.14) 0%, rgba(14, 116, 144, 0) 75%)',
         }}
       />
 
       {/* Clean 3-Zone Top Bar */}
-      <header className="bg-gradient-to-r from-[#062f2f] via-[#075056] to-[#115e59] backdrop-blur-xl border-b border-teal-300/20 sticky top-0 z-30 shadow-[0_14px_34px_-18px_rgba(15,36,66,0.75)]">
+      <header className="bg-gradient-to-r from-[#062f2f]/95 via-[#075056]/90 to-[#115e59]/88 backdrop-blur-2xl border-b border-white/15 sticky top-0 z-30 shadow-[0_14px_34px_-18px_rgba(15,36,66,0.75)]">
         <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-teal-400/0 via-teal-300/90 to-emerald-300/0" aria-hidden="true" />
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <a
@@ -1844,7 +1853,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
             >
               <RotateCcw className="w-3.5 h-3.5 text-teal-50" aria-hidden="true" />
               Reset Alerts
@@ -1937,7 +1946,7 @@ export default function App() {
 
       {phaseState === 'checking' && pendingCheckRef.current !== null && (
         <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4 pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-md rounded-xl border border-amber-300 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] p-4">
+          <div className="pointer-events-auto w-full max-w-md rounded-2xl glass-panel border border-amber-300/70 p-4">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100">
                 <ShieldAlert className="h-5 w-5 text-red-600" aria-hidden="true" />
@@ -1947,8 +1956,8 @@ export default function App() {
                   Emergency detected - alarm ringing - SOS in {remainingSeconds}s
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-slate-600">
-                  Mic is recording voice. Live GPS and voice will go to contacts
-                  and 112 (demo). Hold cancel only if you are safe.
+                  Mic is recording voice. Press nothing and GPS + voice auto-send
+                  to contacts and 112 (demo).
                 </p>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                   <div
@@ -1969,7 +1978,7 @@ export default function App() {
                   </button>
                   <a
                     href="tel:112"
-                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white/75 border border-white/70 rounded-lg hover:bg-slate-50"
                   >
                     Call 112
                   </a>
@@ -1977,6 +1986,19 @@ export default function App() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {alarmRinging && !(phaseState === 'checking' && pendingCheckRef.current !== null) && (
+        <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4 pointer-events-none">
+          <button
+            type="button"
+            onClick={silenceAlarm}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-12px_rgba(185,28,28,0.7)] animate-pulse"
+          >
+            <BellRing className="h-4 w-4" aria-hidden="true" />
+            Alarm ringing - tap to turn off
+          </button>
         </div>
       )}
     </div>

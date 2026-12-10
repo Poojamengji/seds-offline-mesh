@@ -79,8 +79,8 @@ export function startAlarmSiren(): void {
   vibrate();
   vibrateTimer = window.setInterval(vibrate, 2400);
 
-  // Never ring forever if nobody dismisses it.
-  safetyTimer = window.setTimeout(() => stopAlarmSiren(), 60_000);
+  // Never ring forever if the tab is abandoned; a real user stops it manually.
+  safetyTimer = window.setTimeout(() => stopAlarmSiren(), 300_000);
 }
 
 export function stopAlarmSiren(): void {
