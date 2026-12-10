@@ -1,6 +1,7 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { RotateCcw, ShieldAlert, BellRing } from 'lucide-react';
+import { CapabilityBar } from './components/CapabilityBar';
 import { CenterActionStage, HoldToCancelButton } from './components/CenterActionStage';
 import { FakeCallOverlay } from './components/FakeCallOverlay';
 import { AddPersonInput, LeftControlRail } from './components/LeftControlRail';
@@ -2098,6 +2099,29 @@ export default function App() {
         id="top"
         className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5"
       >
+        <div className="mb-4">
+          <CapabilityBar
+            liveSensors={liveSensors}
+            liveLocation={liveLocation}
+            isFetchingGps={isFetchingGps}
+            isConnected={isConnected}
+            connectedDevices={connectedDevices}
+            onRequestMicrophone={() => void handleRequestMicrophone()}
+            onRequestLocation={() => void handleRequestLocation()}
+            cameraReady={cameraReady}
+            cameraBusy={cameraBusy}
+            onEnableCamera={() => void handleEnableCamera()}
+            guardianUrl={guardianUrl}
+            guardianBusy={guardianBusy}
+            onCreateGuardianLink={() => void handleCreateGuardianLink()}
+            walkHomeActive={walkHomeDeadline !== null}
+            walkHomeRemaining={walkHomeRemaining}
+            onStartWalkHome={startWalkHome}
+            onFakeCall={() => setFakeCallOpen(true)}
+            alarmRinging={alarmRinging}
+          />
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Obsidian Control Rail */}
           <div className="lg:col-span-3">
